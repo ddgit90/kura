@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const KEY = 'kura.v1';
-const VER = 'v54';
+const VER = 'v55';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -130,13 +130,13 @@ const LISTS = {
   svc: ['Netflix', 'Amazon Prime Video', 'U-NEXT', 'Disney+', 'dアニメストア', 'ABEMA', 'Hulu', 'DMM TV', 'Apple TV+', 'Lemino', 'YouTube'],
 };
 /* ティア：4と4.5には「＋」（内部では +0.25 → 4.25・4.75）。段の名前は TL（A＋）、キーは CSS に使えるよう Ap */
-const TIERS = [['S', '★5'], ['Ap', '★4.5＋'], ['A', '★4.5'], ['Bp', '★4＋'], ['B', '★4'], ['C', '★3.5'], ['D', '★3'], ['E', '★2〜2.5'], ['F', '★2未満']];
+const TIERS = [['S', '★5'], ['Ap', '★4.5+'], ['A', '★4.5'], ['Bp', '★4+'], ['B', '★4'], ['C', '★3.5'], ['D', '★3'], ['E', '★2〜2.5'], ['F', '★2未満']];
 const TL = (t) => t.replace('p', '＋');
 const PLUS_AT = [4, 4.5];
 const isPlus = (r) => r > 0 && Math.abs(r * 4 - Math.round(r * 4)) < 1e-6 && Math.round(r * 4) % 2 === 1 && PLUS_AT.includes(r - 0.25);
 const rBase = (r) => (isPlus(r) ? r - 0.25 : r);
 /* 表示：4.75 → 4.5＋（平均など、それ以外の小数はそのまま） */
-const rv = (r) => (isPlus(r) ? `${r - 0.25}＋` : r);
+const rv = (r) => (isPlus(r) ? `${r - 0.25}+` : r);
 /* シリーズの平均（4.3など）は0.5刻みに丸めて段を決める */
 /* 段：ちょうど4・4.5ならその段、小数があれば（4.75の＋も、平均の4.8も）＋の段。Sはちょうど5だけ */
 const tierOf = (r) => { if (!(r > 0)) return ''; if (r >= 5 - 1e-6) return 'S'; const f = Math.floor(r * 2 + 1e-6) / 2, more = r - f > 1e-6; return f >= 4.5 ? (more ? 'Ap' : 'A') : f >= 4 ? (more ? 'Bp' : 'B') : f >= 3.5 ? 'C' : f >= 3 ? 'D' : f >= 2 ? 'E' : 'F'; };
@@ -475,7 +475,7 @@ const fill = (r, i) => clamp((rBase(r) - (i - 1)) * 100, 0, 100);
 function starsHTML(r) {
   let h = `<span class="stars" aria-label="評価 ${r ? rv(r) : 0}">`;
   for (let i = 1; i <= 5; i++) h += `<span class="st" style="--f:${fill(r || 0, i)}%"><i></i></span>`;
-  return h + (isPlus(r) ? '<b class="spl">+</b>' : '') + '</span>';
+  return h + (isPlus(r) ? '<span class="spl">+</span>' : '') + '</span>';
 }
 const owned = (x, i) => !!(x.v[i] && x.v[i].o);
 const ownN = (x) => { let n = 0; for (let i = 1; i <= x.vols; i++) if (owned(x, i)) n++; return n; };
@@ -898,7 +898,7 @@ function drawList0(anim = false) {
   if (view === 'shelf' && C.shelf === 'spine') {
     el.innerHTML = `<div class="shelf">${a.map(KW((x, i) => spineHTML(x, i) + (x._open || x._headOf ? `<div class="sw kctl">${grpBtns(x._headOf || x)}</div>` : '') + (boxOpen(x) && grpTap(x) ? `<div class="kidsrow shk">${kidsHTML(x)}</div>` : ''))).join('')}</div><p class="shnote">背の高さ＝評価　${S.cat === 'game' ? '厚み＝シリーズの作品数' : `巻のあるものは巻ごとに並ぶ（暗い巻＝まだ${S.cat === 'book' ? '読んで' : '読んで'}ない）${S.cat === 'book' ? '　厚み＝ページ数' : ''}`}　金の文字＝★5</p>`;
   } else if (view === 'shelf' && C.shelf === 'ticket') {
-    el.innerHTML = `<div class="tickets">${a.map(KW((x, i) => { const r = rt(x); return `<button class="tk${x.want ? ' want' : ''}${ui.open.has(x.id) && grpTap(x) ? ' open' : ''}" data-id="${esc(x.id)}" style="--col:${colOf(x)};--i:${I(i)}"><div class="l"><div class="t">${esc(x.title)}</div><div class="m">${esc(meta(x)) || '&nbsp;'}</div><div class="m">${esc(stL(x))}${x.series && x.vols ? '　' + progText(x) : ''}</div>${x.theater ? `<div class="m">${esc(x.theater)}${x.seat ? '　' + esc(x.seat) : ''}</div>` : ''}${x.fmt.length ? `<div class="fm">${x.fmt.map((f) => `<span>${esc(f)}</span>`).join('')}</div>` : ''}</div><div class="r">${r ? `<b class="num">${r}</b>${starsHTML(r)}` : '<small>評価<br>まだ</small>'}${x.date ? `<small class="num">${esc(fmtWhen(x.date))}</small>` : ''}${grpLab(x)}</div></button>` + (boxOpen(x) && grpTap(x) ? `<div class="kidsrow">${kidsHTML(x)}</div>` : ''); })).join('')}</div>`;
+    el.innerHTML = `<div class="tickets">${a.map(KW((x, i) => { const r = rt(x); return `<button class="tk${x.want ? ' want' : ''}${ui.open.has(x.id) && grpTap(x) ? ' open' : ''}" data-id="${esc(x.id)}" style="--col:${colOf(x)};--i:${I(i)}"><div class="l"><div class="t">${esc(x.title)}</div><div class="m">${esc(meta(x)) || '&nbsp;'}</div><div class="m">${esc(stL(x))}${x.series && x.vols ? '　' + progText(x) : ''}</div>${x.theater ? `<div class="m">${esc(x.theater)}${x.seat ? '　' + esc(x.seat) : ''}</div>` : ''}${x.fmt.length ? `<div class="fm">${x.fmt.map((f) => `<span>${esc(f)}</span>`).join('')}</div>` : ''}</div><div class="r">${r ? `<b class="num">${rv(r)}</b>${starsHTML(r)}` : '<small>評価<br>まだ</small>'}${x.date ? `<small class="num">${esc(fmtWhen(x.date))}</small>` : ''}${grpLab(x)}</div></button>` + (boxOpen(x) && grpTap(x) ? `<div class="kidsrow">${kidsHTML(x)}</div>` : ''); })).join('')}</div>`;
   } else if (view === 'shelf' && C.shelf === 'disc') {
     const lv = a.filter((x) => kindOf(x) === 'live'), ot = a.filter((x) => kindOf(x) !== 'live');
     el.innerHTML = (ot.length ? `<div class="discs">${ot.map(KW(jacketHTML)).join('')}</div>` : '') + (lv.length ? `${ot.length ? '<h3 class="sech">ライブ</h3>' : ''}<div class="tickets">${lv.map(liveTicketHTML).join('')}</div>` : '');
@@ -913,7 +913,7 @@ function drawList0(anim = false) {
     const kind = C.side ? '' : S.cat === 'art' ? ' artc' : S.cat === 'music' ? ' sq' : S.cat === 'owarai' ? ' wide' : ' poster';
     el.innerHTML = `<div class="covers">${a.map(KW((x, i) => { const r = rt(x); return `<button class="cv${kind}${x.want ? ' want' : ''}" data-id="${esc(x.id)}" style="--i:${I(i)};--col:${colOf(x)}"><div class="bk vt${C.side === 'right' ? '' : ' r'}"><div class="fc">${phHTML(x, { dust: true })}</div><span class="ed"></span></div><b>${esc(x.title)}</b>${mixOn() ? `<small class="mt">${mixTag(x)}</small>` : ''}<small>${r ? starsHTML(r) : esc(stL(x))}</small>${xbtn(x)}${grpLab(x)}</button>` + (boxOpen(x) && canKids(x) ? `<div class="kidsrow">${kidsHTML(x)}</div>` : ''); })).join('')}</div>`;
   } else {
-    el.innerHTML = `<ul class="rows">${a.map(KW((x, i) => { const r = rt(x), p = progText(x); return `<li><button class="row" data-id="${esc(x.id)}" style="--i:${I(i)}"><span class="th vt${x.cat === 'music' ? ' sq' : x.cat === 'owarai' ? ' wd' : ''}">${phHTML(x)}</span><span class="tx"><b>${esc(x.title)}</b><small>${esc(meta(x)) || '　'}</small>${mixTag(x)}<span class="pill${x.status === 'doing' ? ' doing' : ''}">${esc(stL(x))}${p ? '　' + p : ''}</span>${x.round > 1 ? `<span class="pill">${x.round}回目</span>` : ''}${x.hours ? `<span class="pill">${x.hours}時間</span>` : ''}${x.want ? `<span class="pill">${esc(wantForm(x) || 'ほしい')}</span>` : x.wish ? `<span class="pill">${esc(wishTxt(x))}</span>` : ''}${xbtn(x)}${grpLab(x)}</span><span class="rt">${r ? `<b class="num">${r}</b><br>${starsHTML(r)}` : '<small>—</small>'}</span></button></li>` + (boxOpen(x) && canKids(x) ? `<li class="kidsli">${kidsHTML(x)}</li>` : ''); }, true)).join('')}</ul>`;
+    el.innerHTML = `<ul class="rows">${a.map(KW((x, i) => { const r = rt(x), p = progText(x); return `<li><button class="row" data-id="${esc(x.id)}" style="--i:${I(i)}"><span class="th vt${x.cat === 'music' ? ' sq' : x.cat === 'owarai' ? ' wd' : ''}">${phHTML(x)}</span><span class="tx"><b>${esc(x.title)}</b><small>${esc(meta(x)) || '　'}</small>${mixTag(x)}<span class="pill${x.status === 'doing' ? ' doing' : ''}">${esc(stL(x))}${p ? '　' + p : ''}</span>${x.round > 1 ? `<span class="pill">${x.round}回目</span>` : ''}${x.hours ? `<span class="pill">${x.hours}時間</span>` : ''}${x.want ? `<span class="pill">${esc(wantForm(x) || 'ほしい')}</span>` : x.wish ? `<span class="pill">${esc(wishTxt(x))}</span>` : ''}${xbtn(x)}${grpLab(x)}</span><span class="rt">${r ? `<b class="num">${rv(r)}</b><br>${starsHTML(r)}` : '<small>—</small>'}</span></button></li>` + (boxOpen(x) && canKids(x) ? `<li class="kidsli">${kidsHTML(x)}</li>` : ''); }, true)).join('')}</ul>`;
   }
   if (shHead) el.insertAdjacentHTML('afterbegin', shHead);
   if (S.sort === 'time') tlMarks(el);
@@ -1243,8 +1243,8 @@ function rateHTML(r, k = 'star', clr = 'rateclear') {
   let h = '<span class="stars">';
   for (let i = 1; i <= 5; i++) h += `<span class="st" data-${k}="${i}" role="button" aria-label="★${i}"><i style="width:${fill(rBase(r || 0), i)}%"></i></span>`;
   /* ＋は4・4.5を選んだときだけ出す */
-  const pk = { star: 'rplus', estar: 'erplus' }[k], pl = pk && PLUS_AT.includes(rBase(r || 0)) ? `<button type="button" class="rplus${isPlus(r) ? ' on' : ''}" data-act="${pk}" aria-pressed="${isPlus(r)}" aria-label="＋">＋</button>` : '';
-  return h + `</span>${pl}<output class="num">${r ? rv(r) : '—'}</output>${r ? `<button type="button" class="hint" data-act="${clr}" style="text-decoration:underline">消す</button>` : ''}`;
+  const pk = { star: 'rplus', estar: 'erplus', rstar: 'rrplus' }[k], pl = pk && PLUS_AT.includes(rBase(r || 0)) ? `<button type="button" class="rplus${isPlus(r) ? ' on' : ''}" data-act="${pk}" aria-pressed="${isPlus(r)}" aria-label="＋">＋</button>` : '';
+  return (pl ? '<span class="srow">' : '') + h + `</span>${pl ? pl + '</span>' : ''}<output class="num">${r ? rv(r) : '—'}</output>${r ? `<button type="button" class="hint" data-act="${clr}" style="text-decoration:underline">消す</button>` : ''}`;
 }
 function drawRate(x) {
   const C = Cx(x), r = rt(x), va = x.series ? volRates(x) : [];
@@ -3229,6 +3229,7 @@ document.addEventListener('click', (e) => {
     case 'rateclear': if (x) { x.rating = 0; x.rateFix = false; logEv(x, 'rate', 0); touch(x); drawRate(x); drawTl(x); } break;
     case 'rateavg': if (x) { x.rateFix = false; touch(x); drawRate(x); toast(seaRates(x).length ? 'シーズンの平均にした' : `${Cx(x).vol}ごとの平均にした`); } break;
     case 'erateclear': draft.rating = 0; drawEditRate(); break;
+    case 'rrplus': if (re && PLUS_AT.includes(rBase(re.r))) { re.r = isPlus(re.r) ? re.r - 0.25 : re.r + 0.25; $('#reRate').innerHTML = rateHTML(re.r, 'rstar', 'none'); } break;
     case 'erplus': if (PLUS_AT.includes(rBase(draft.rating))) { draft.rating = isPlus(draft.rating) ? draft.rating - 0.25 : draft.rating + 0.25; drawEditRate(); } break;
     case 'rplus': if (x) { const cur = rt(x); if (!PLUS_AT.includes(rBase(cur))) break; x.rating = isPlus(cur) ? cur - 0.25 : cur + 0.25; if ((x.series && volRates(x).length) || seaRates(x).length) x.rateFix = true; logEv(x, 'rate', x.rating); touch(x); drawRate(x); drawTl(x); } break;
     case 'xrateclear': draft.exp = 0; drawEditRate(); break;
