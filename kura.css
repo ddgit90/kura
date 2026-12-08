@@ -282,7 +282,17 @@ body.night .fr::before{content:"";position:absolute;left:-10%;right:-10%;top:-30
 .tier .ti .th{width:32px;height:48px;border-radius:2px;box-shadow:0 2px 5px -2px rgba(0,0,0,.5)}
 .tier .ti .rk{position:absolute;z-index:4;top:-4px;left:-4px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--ink);color:var(--room);font:700 10px/17px var(--gothic)}
 .tier.empty-t .ti{color:var(--sub);font-size:12px;align-items:center}
-.t-S{--tc:#ff7f7f}.t-A{--tc:#ffbf7f}.t-B{--tc:#ffdf80}.t-C{--tc:#d6f08a}.t-D{--tc:#9fd0ff}.t-E{--tc:#c9b8ff}
+.t-S{--tc:#ff7f7f}.t-Ap{--tc:#ff9f7f}.t-A{--tc:#ffbf7f}.t-Bp{--tc:#ffd07f}.t-B{--tc:#ffe38a}.t-C{--tc:#d6f08a}.t-D{--tc:#a6e3b5}.t-E{--tc:#9fd0ff}.t-F{--tc:#c9b8ff}
+.tier .tlab .tp{font-style:normal;font-size:.62em;vertical-align:.38em;margin-left:1px}
+/* 中身のない段は細くして、9段でも長くならないように */
+.tier.empty-t{min-height:0;opacity:.6}
+.tier.empty-t .tlab{padding:5px 0}
+.tier.empty-t .tlab b{font-size:15px}
+.tier.empty-t .tlab small{display:none}
+.tier.empty-t .ti{padding:3px 8px}
+/* 評価の＋（4・4.5のときだけ出る） */
+.rplus{flex:none;min-width:34px;height:30px;padding:0 9px;margin-left:6px;border-radius:15px;border:1px solid var(--line);font:800 16px/1 var(--gothic);color:var(--sub);background:transparent;transition:background .15s,color .15s}
+.rplus.on{background:var(--acc);border-color:transparent;color:var(--accInk)}
 .diff{list-style:none;margin:0;padding:0}
 .diff h3{margin:18px 2px 6px;font:600 16px/1.3 var(--mincho)}
 .diff li button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:9px 2px;border-bottom:1px solid var(--line)}
@@ -1234,3 +1244,6 @@ label.f .ymd input{width:0;min-width:0;text-align:center;padding:10px 6px}
 .ymd input[name=year]{flex:2.2}
 .ymd input[name=ym],.ymd input[name=yd]{flex:1}
 .ymd i{font-style:normal;font-size:13px;color:var(--sub);flex:none}
+
+.stars .spl{font:900 .95em/1 var(--gothic);margin-left:2px;color:var(--acc);align-self:center}
+.tk .r .spl{color:#a3283f}.fr .pl .spl{color:#2541d6}

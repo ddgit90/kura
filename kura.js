@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const KEY = 'kura.v1';
-const VER = 'v53';
+const VER = 'v54';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -129,12 +129,20 @@ const LISTS = {
   app: ['Kindle', '楽天Kobo', 'ジャンプ＋', 'マガポケ', 'LINEマンガ', 'ピッコマ', 'コミックシーモア', 'ebookjapan', 'BookLive!', 'Apple Books', 'honto'],
   svc: ['Netflix', 'Amazon Prime Video', 'U-NEXT', 'Disney+', 'dアニメストア', 'ABEMA', 'Hulu', 'DMM TV', 'Apple TV+', 'Lemino', 'YouTube'],
 };
-const TIERS = [['S', '★5'], ['A', '★4.5'], ['B', '★4'], ['C', '★3〜3.5'], ['D', '★2〜2.5'], ['E', '★2未満']];
+/* ティア：4と4.5には「＋」（内部では +0.25 → 4.25・4.75）。段の名前は TL（A＋）、キーは CSS に使えるよう Ap */
+const TIERS = [['S', '★5'], ['Ap', '★4.5＋'], ['A', '★4.5'], ['Bp', '★4＋'], ['B', '★4'], ['C', '★3.5'], ['D', '★3'], ['E', '★2〜2.5'], ['F', '★2未満']];
+const TL = (t) => t.replace('p', '＋');
+const PLUS_AT = [4, 4.5];
+const isPlus = (r) => r > 0 && Math.abs(r * 4 - Math.round(r * 4)) < 1e-6 && Math.round(r * 4) % 2 === 1 && PLUS_AT.includes(r - 0.25);
+const rBase = (r) => (isPlus(r) ? r - 0.25 : r);
+/* 表示：4.75 → 4.5＋（平均など、それ以外の小数はそのまま） */
+const rv = (r) => (isPlus(r) ? `${r - 0.25}＋` : r);
 /* シリーズの平均（4.3など）は0.5刻みに丸めて段を決める */
-const tierOf = (r) => { if (!(r > 0)) return ''; const h = Math.round(r * 2) / 2; return h >= 5 ? 'S' : h >= 4.5 ? 'A' : h >= 4 ? 'B' : h >= 3 ? 'C' : h >= 2 ? 'D' : 'E'; };
+/* 段：ちょうど4・4.5ならその段、小数があれば（4.75の＋も、平均の4.8も）＋の段。Sはちょうど5だけ */
+const tierOf = (r) => { if (!(r > 0)) return ''; if (r >= 5 - 1e-6) return 'S'; const f = Math.floor(r * 2 + 1e-6) / 2, more = r - f > 1e-6; return f >= 4.5 ? (more ? 'Ap' : 'A') : f >= 4 ? (more ? 'Bp' : 'B') : f >= 3.5 ? 'C' : f >= 3 ? 'D' : f >= 2 ? 'E' : 'F'; };
 
 /* ===== データ（前の版から引き継ぐ） ===== */
-const DEF = () => ({ v: 3, cat: 'manga', view: Object.fromEntries(ORDER.map((k) => [k, 'shelf'])), sort: 'new', items: [], shelves: [], set: { tod: true, money: false, dust: true, hidden: [], simple: false, inl: true }, tagGroups: [], groups: [], best: {}, boom: {}, lastBackup: 0 });
+const DEF = () => ({ v: 4, cat: 'manga', view: Object.fromEntries(ORDER.map((k) => [k, 'shelf'])), sort: 'new', items: [], shelves: [], set: { tod: true, money: false, dust: true, hidden: [], simple: false, inl: true }, tagGroups: [], groups: [], best: {}, boom: {}, lastBackup: 0 });
 /* 前の版の「アニメ・ドラマ」の部屋のドラマを、ドラマの部屋に移す（シーズン・まとめ・棚・ベスト10もいっしょに） */
 function splitDrama(o) {
   const ids = new Set();
@@ -182,7 +190,9 @@ function normalize(d) {
   if (o.set && o.set.inl === undefined) o.set.inl = true;
   /* ティアの段の分け方が変わったので、S以外の並び順はリセット */
   if ((d.v || 1) < 3) for (const x of o.items) if (x.tk && x.tk !== 'S') { delete x.tk; delete x.tord; }
-  o.v = 3;
+  /* v4：段が9つに（3と3.5を分けて、下は1つずつずれる）。手で並べた順番は引き継ぐ */
+  if ((d.v || 1) < 4) for (const x of o.items) { if (x.tk === 'E') x.tk = 'F'; else if (x.tk === 'D') x.tk = 'E'; else if (x.tk === 'C' && Math.round((x.rating || 0) * 2) / 2 < 3.5) x.tk = 'D'; }
+  o.v = 4;
   return o;
 }
 function fix(x) {
@@ -461,11 +471,11 @@ async function cropFinish(raw) {
 const hash = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.codePointAt(0)) >>> 0; return h; };
 const colOf = (x) => x.color || PALETTE[hash(x.title + x.id) % 10];
 function fgOf(hex) { const n = parseInt(String(hex).slice(1), 16); return ((n >> 16 & 255) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? '#1d2433' : '#f7f6f2'; }
-const fill = (r, i) => clamp((r - (i - 1)) * 100, 0, 100);
+const fill = (r, i) => clamp((rBase(r) - (i - 1)) * 100, 0, 100);
 function starsHTML(r) {
-  let h = `<span class="stars" aria-label="評価 ${r || 0}">`;
+  let h = `<span class="stars" aria-label="評価 ${r ? rv(r) : 0}">`;
   for (let i = 1; i <= 5; i++) h += `<span class="st" style="--f:${fill(r || 0, i)}%"><i></i></span>`;
-  return h + '</span>';
+  return h + (isPlus(r) ? '<b class="spl">+</b>' : '') + '</span>';
 }
 const owned = (x, i) => !!(x.v[i] && x.v[i].o);
 const ownN = (x) => { let n = 0; for (let i = 1; i <= x.vols; i++) if (owned(x, i)) n++; return n; };
@@ -617,18 +627,18 @@ function logText(x, e) {
   switch (e.k) {
     case 'add': return '追加した';
     case 'st': return e.v === 'doing' ? C.start : `「${stLabel(x.cat, e.v)}」にした`;
-    case 'rate': return e.v ? `★${e.v}をつけた` : '評価を消した';
+    case 'rate': return e.v ? `★${rv(e.v)}をつけた` : '評価を消した';
     case 'cur': return `${e.v}${u}まで${C.did}`;
     case 'own': return `${e.v}${u}まで持ってる`;
     case 'buy': return `${C.volN(e.v)}を買った`;
-    case 'vr': return `${C.volN(e.v[0])}に★${e.v[1]}`;
+    case 'vr': return `${C.volN(e.v[0])}に★${rv(e.v[1])}`;
     case 'vols': return `${C.volN(e.v)}が出た`;
     case 'page': return `${e.v}ページまで読んだ`;
     case 'pct': return `クリア率${e.v}%`;
     case 'round': return `${e.v}回目を始めた`;
     case 'sh': return `棚「${e.v}」に入れた`;
     case 'dust': return 'ほこりを払った';
-    case 'rerate': return `★${e.v[0]} → ★${e.v[1]} に再評価`;
+    case 'rerate': return `★${rv(e.v[0])} → ★${rv(e.v[1])} に再評価`;
     case 'tst': return `チケット：${tstLabel(e.v)}`;
     case 'wbuy': return `手元に買った${e.v ? `（${e.v}）` : ''}`;
     default: return '';
@@ -865,7 +875,7 @@ function spineHTML(x, i) {
   fs = Math.max(9, fs);
   const gold = r >= 4.75 && !x.want;
   const dk = x.want ? '' : gold ? 'foil' : x.cat === 'manga' ? ['', 'obi', 'rule'][hash(x.id) % 3] : x.cat === 'book' ? ['rule', '', 'obi'][hash(x.id) % 3] : '';
-  const vb = x.series && x.unit === 'ep' ? (x.cur ? `${x.cur}話` : '') : x.series && x.vols ? `${x.cur}/${x.vols}` : x.cat === 'book' && x.pages && x.page && x.status === 'doing' ? `${Math.round(x.page / x.pages * 100)}%` : gm && !x.series && x.pct && x.status === 'doing' ? `${x.pct}%` : r ? '★' + r : '';
+  const vb = x.series && x.unit === 'ep' ? (x.cur ? `${x.cur}話` : '') : x.series && x.vols ? `${x.cur}/${x.vols}` : x.cat === 'book' && x.pages && x.page && x.status === 'doing' ? `${Math.round(x.page / x.pages * 100)}%` : gm && !x.series && x.pct && x.status === 'doing' ? `${x.pct}%` : r ? '★' + rv(r) : '';
   return `<div class="sw"><button class="spine vt${gm ? ' game' : ''}${x.want ? ' want' : ''}${gold ? ' gold' : ''}" data-id="${esc(x.id)}"${kidsAt(x)} style="--w:${w}px;--h:${h}px;${ik ? `--ih:${ih}px;` : ''}--col:${c};--fg:${fgOf(c)};--i:${Math.min(i, 30)};--fs:${fs.toFixed(1)}px${gm ? `;--pc:${pfColor(x.platform)}` : ''}" aria-label="${esc(x.title)}">${ik ? `<i class="sim" data-img="${esc(ik)}" style="height:${ih}px"></i>` : ''}${gm && !x.want ? '<i class="pf"></i>' : ''}${dk ? `<i class="dc d-${dk}"></i>` : ''}${x.status === 'doing' ? '<i class="rib"></i>' : ''}<span${two ? ' class="two"' : ''}>${esc(x.title)}</span>${vb ? `<em class="vb">${esc(vb)}</em>` : ''}${grpTap(x) ? `<em class="sgx${ui.open.has(x.id) ? ' on' : ''}">${ui.open.has(x.id) ? '▴' : '▾'}</em>` : ''}${dustHTML(x)}</button></div>`;
 }
 function drawList(anim = false) { drawList0(anim); try { applyDens(); buildScrub(); } catch (e) { console.error(e); } }
@@ -896,7 +906,7 @@ function drawList0(anim = false) {
     /* お笑い：YouTubeみたいに横長のサムネで */
     el.innerHTML = `<div class="ytg">${a.map(KW((x, i) => { const r = rt(x), vn = (x.vids || []).length; return `<button class="yt${x.want ? ' want' : ''}" data-id="${esc(x.id)}" style="--i:${I(i)};--col:${colOf(x)}"><div class="yth">${phHTML(x, { prog: false, dust: true })}<span class="ytk">${esc(owLab(x))}</span>${vn ? `<span class="ytv">▶${vn > 1 ? ' ' + vn : ''}</span>` : ''}</div><b>${esc(x.title)}</b><small>${esc([x.creator, x.show].filter(Boolean).join('・')) || '&nbsp;'}</small><small class="ytr">${r ? starsHTML(r) : esc(stL(x))}</small></button>`; })).join('')}</div>`;
   } else if (view === 'shelf' && C.shelf === 'screen') {
-    el.innerHTML = `<div class="screens">${a.map(KW((x, i) => { const r = rt(x); return `<button class="sc${x.want ? ' want' : ''}${ui.open.has(x.id) && grpTap(x) ? ' open' : ''}" data-id="${esc(x.id)}" style="--i:${I(i)}"><div class="tv vt">${phHTML(x, { prog: false, dust: true })}${x.series && x.vols ? `<span class="ep">${esc(epLab(x))}<i style="--p:${(frac(x) * 100).toFixed(0)}%"></i></span>` : ''}</div><b>${esc(x.title)}</b><small>${r ? '★' + r + '　' : ''}${esc(stL(x))}${x.app ? '　' + esc(x.app) : ''}</small>${grpLab(x)}</button>` + (boxOpen(x) && grpTap(x) ? `<div class="kidsrow">${kidsHTML(x)}</div>` : ''); })).join('')}</div>`;
+    el.innerHTML = `<div class="screens">${a.map(KW((x, i) => { const r = rt(x); return `<button class="sc${x.want ? ' want' : ''}${ui.open.has(x.id) && grpTap(x) ? ' open' : ''}" data-id="${esc(x.id)}" style="--i:${I(i)}"><div class="tv vt">${phHTML(x, { prog: false, dust: true })}${x.series && x.vols ? `<span class="ep">${esc(epLab(x))}<i style="--p:${(frac(x) * 100).toFixed(0)}%"></i></span>` : ''}</div><b>${esc(x.title)}</b><small>${r ? '★' + rv(r) + '　' : ''}${esc(stL(x))}${x.app ? '　' + esc(x.app) : ''}</small>${grpLab(x)}</button>` + (boxOpen(x) && grpTap(x) ? `<div class="kidsrow">${kidsHTML(x)}</div>` : ''); })).join('')}</div>`;
   } else if (view === 'shelf') {
     el.innerHTML = `<div class="gallery">${a.map(KW((x, i) => { const k = imgKey(x), r = rt(x); return `<button class="fr${x.want ? ' want' : ''}" data-id="${esc(x.id)}" style="--i:${I(i)}"><span class="wire"></span><div class="fm vt"${k ? ` data-img="${esc(k)}"` : ''}>${k ? `<div class="ph-sp" style="aspect-ratio:${x.ratio || 0.8};background:var(--field)"></div>` : `<div style="aspect-ratio:${0.7 + hash(x.id) % 6 / 10}">${genHTML(x)}</div>`}</div><div class="pl"><b>${esc(x.title)}</b><small>${esc(meta(x))}</small>${x.place ? `<small>${esc(x.place)}</small>` : ''}${r ? starsHTML(r) : ''}</div></button>`; })).join('')}</div>`;
   } else if (view === 'cover') {
@@ -991,7 +1001,7 @@ function albumTracksHTML() {
 }
 function jacketHTML(x, i) {
   const r = rt(x);
-  return `<button class="jk${x.want ? ' want' : ''}${kindOf(x) === 'song' ? ' single' : ''}${discCls(x)}${ui.open.has(x.id) ? ' open' : ''}" data-id="${esc(x.id)}" style="--i:${Math.min(i, 30)};--col:${colOf(x)}"><span class="art"><i class="rec"></i><span class="sl vt">${phHTML(x, { prog: false, dust: true })}</span></span><b>${esc(x.title)}</b>${mixOn() ? `<small class="mt">${mixTag(x)}</small>` : ''}<small>${grpTap(x) && !inlOpen(x) ? `<span class="jx" data-xopen="${esc(x.id)}">${ui.open.has(x.id) ? '▴' : '▾'} ${grpN(x)}</span>　` : ''}${x._alb ? esc(`『${x._alb.title}』${x._n}曲目`) : esc(x.creator || '')}${r ? `　★${r}` : ''}</small>${grpTap(x) && inlOpen(x) ? openLine(x) : ''}</button>` + (boxOpen(x) && canKids(x) ? `<div class="kidsrow">${kidsHTML(x)}</div>` : '');
+  return `<button class="jk${x.want ? ' want' : ''}${kindOf(x) === 'song' ? ' single' : ''}${discCls(x)}${ui.open.has(x.id) ? ' open' : ''}" data-id="${esc(x.id)}" style="--i:${Math.min(i, 30)};--col:${colOf(x)}"><span class="art"><i class="rec"></i><span class="sl vt">${phHTML(x, { prog: false, dust: true })}</span></span><b>${esc(x.title)}</b>${mixOn() ? `<small class="mt">${mixTag(x)}</small>` : ''}<small>${grpTap(x) && !inlOpen(x) ? `<span class="jx" data-xopen="${esc(x.id)}">${ui.open.has(x.id) ? '▴' : '▾'} ${grpN(x)}</span>　` : ''}${x._alb ? esc(`『${x._alb.title}』${x._n}曲目`) : esc(x.creator || '')}${r ? `　★${rv(r)}` : ''}</small>${grpTap(x) && inlOpen(x) ? openLine(x) : ''}</button>` + (boxOpen(x) && canKids(x) ? `<div class="kidsrow">${kidsHTML(x)}</div>` : '');
 }
 function liveTicketHTML(x, i) {
   const r = rt(x), d = x.ldate ? dayDiff(x.ldate) : null, fut = d != null && d >= 0 && x.tst !== 'went';
@@ -1019,7 +1029,7 @@ function drawRank(el, a, shHead) {
     if (!b.length) { el.innerHTML = shHead + tabs + `<div class="empty"><b>まだ比べられる作品がない</b>追加するときに「期待度」を入れておいて、あとで評価をつけると、ここに差が出る。${waiting ? `<br>（期待度だけ入ってる作品：${waiting}）` : ''}</div>`; return; }
     const grp = [['期待以上だった', b.filter((q) => q.d > 0).sort((p, q) => q.d - p.d)], ['期待どおり', b.filter((q) => q.d === 0)], ['期待ほどじゃなかった', b.filter((q) => q.d < 0).sort((p, q) => p.d - q.d)]];
     let i = 0;
-    el.innerHTML = shHead + tabs + `<ul class="diff">${grp.filter((g) => g[1].length).map(([t, l]) => `<h3>${t}</h3>${l.map(({ x, d }) => `<li style="--i:${Math.min(i++, 30)}"><button data-id="${esc(x.id)}"><span class="th vt">${phHTML(x, { prog: false })}</span><span class="tx"><b>${esc(x.title)}</b><small>期待 ★${x.exp} → 実際 ★${rt(x)}</small></span><span class="dv num${d > 0 ? ' up' : ''}">${d > 0 ? '+' : ''}${d || '±0'}</span></button></li>`).join('')}`).join('')}</ul>` +
+    el.innerHTML = shHead + tabs + `<ul class="diff">${grp.filter((g) => g[1].length).map(([t, l]) => `<h3>${t}</h3>${l.map(({ x, d }) => `<li style="--i:${Math.min(i++, 30)}"><button data-id="${esc(x.id)}"><span class="th vt">${phHTML(x, { prog: false })}</span><span class="tx"><b>${esc(x.title)}</b><small>期待 ★${x.exp} → 実際 ★${rv(rt(x))}</small></span><span class="dv num${d > 0 ? ' up' : ''}">${d > 0 ? '+' : ''}${d || '±0'}</span></button></li>`).join('')}`).join('')}</ul>` +
       (waiting ? `<p class="shnote">期待度だけ入ってて、まだ評価してない：${waiting}${C.unit}</p>` : '');
     hydrate(el); return;
   }
@@ -1027,7 +1037,7 @@ function drawRank(el, a, shHead) {
   if (!rated.length) { el.innerHTML = shHead + tabs + `<div class="empty"><b>まだ星をつけたものがない</b>作品を開いて星をつけると、ここにティア表ができる。</div>`; return; }
   el.innerHTML = shHead + tabs + `<div class="tiers">${TIERS.map(([t, lab], ti) => {
     const l = tierItems(rated, t);
-    return `<div class="tier t-${t}${l.length ? '' : ' empty-t'}" style="--i:${ti}"><button class="tlab" data-tier="${t}" aria-label="${t}の並び順"><b>${t}</b><small>${lab}</small>${l.length > 1 ? '<span class="ord">並べる</span>' : ''}</button><div class="ti">${l.length ? l.map((x, j) => `<button data-id="${esc(x.id)}" aria-label="${esc(x.title)}"><span class="th vt">${phHTML(x, { prog: false })}</span></button>`).join('') : '—'}</div></div>`;
+    return `<div class="tier t-${t}${l.length ? '' : ' empty-t'}" style="--i:${ti}"><button class="tlab" data-tier="${t}" aria-label="${TL(t)}の並び順"><b>${t.replace('p', '<i class="tp">+</i>')}</b><small>${lab}</small>${l.length > 1 ? '<span class="ord">並べる</span>' : ''}</button><div class="ti">${l.length ? l.map((x, j) => `<button data-id="${esc(x.id)}" aria-label="${esc(x.title)}"><span class="th vt">${phHTML(x, { prog: false })}</span></button>`).join('') : '—'}</div></div>`;
   }).join('')}</div><p class="shnote">左ほど上。段の名前を押すと、段の中の順番を決められる。${un ? `<br>星がまだの作品（${un}）は入らない。` : ''}</p>`;
   hydrate(el);
 }
@@ -1042,7 +1052,7 @@ const ymText = (m) => `${+m.slice(0, 4)}年${+m.slice(5)}月`;
 function drawBest(el, head) {
   const y = ui.byear, now = new Date().getFullYear(), l = bestOf(S.cat, y).map(boomItem);
   el.innerHTML = head + `<div class="ynav"><button data-by="-1" aria-label="前の年">‹</button><b>${y}年のベスト10</b><button data-by="1" aria-label="次の年"${y >= now ? ' disabled' : ''}>›</button></div>` +
-    (l.length ? `<ol class="best">${l.map((x, i) => `<li style="--i:${i}"><button ${x._alb ? `data-kid="${esc(x._alb.id)}" data-kn="${x._n}"` : `data-id="${esc(x.id)}"`}><span class="bn num">${i + 1}</span><span class="th vt${x.cat === 'music' ? ' sq' : x.cat === 'owarai' ? ' wd' : ''}">${phHTML(x, { prog: false })}</span><span class="tx"><b>${esc(x.title)}</b><small>${esc(x._alb ? `${x._alb.title}・${x._n}曲目　${x.creator}` : meta(x))}</small></span>${rt(x) ? `<span class="num br">★${rt(x)}</span>` : ''}</button></li>`).join('')}</ol>` : `<div class="empty"><b>${y}年のベスト10はまだ</b>下の「選ぶ」から10個まで選んで、順番を決められる。</div>`) +
+    (l.length ? `<ol class="best">${l.map((x, i) => `<li style="--i:${i}"><button ${x._alb ? `data-kid="${esc(x._alb.id)}" data-kn="${x._n}"` : `data-id="${esc(x.id)}"`}><span class="bn num">${i + 1}</span><span class="th vt${x.cat === 'music' ? ' sq' : x.cat === 'owarai' ? ' wd' : ''}">${phHTML(x, { prog: false })}</span><span class="tx"><b>${esc(x.title)}</b><small>${esc(x._alb ? `${x._alb.title}・${x._n}曲目　${x.creator}` : meta(x))}</small></span>${rt(x) ? `<span class="num br">★${rv(rt(x))}</span>` : ''}</button></li>`).join('')}</ol>` : `<div class="empty"><b>${y}年のベスト10はまだ</b>下の「選ぶ」から10個まで選んで、順番を決められる。</div>`) +
     `<div class="acts" style="margin-top:14px"><button class="btn sm pri" data-act="bestpick">選ぶ（${l.length}/10）</button>${l.length > 1 ? '<button class="btn sm" data-act="bestord">順番を変える</button>' : ''}</div>${l.length ? '<button class="lnk" data-act="collbest" style="display:block;margin:12px auto 0">この10作を表紙コラージュにする ›</button>' : ''}`;
   hydrate(el);
 }
@@ -1219,7 +1229,7 @@ function renderPage(x) {
 const drawSt = (x) => { $('#pSt').innerHTML = Cx(x).st.map(([k, l]) => `<button data-st="${k}" class="${!x.want && x.status === k ? 'on' : ''}">${l}</button>`).join('') + (x.cat === 'music' && kindOf(x) === 'live' ? '' : `<button data-st="want" class="${x.want ? 'on' : ''}">ほしい</button>`); };
 function drawRounds(x) {
   const C = Cx(x), past = x.rounds.slice().reverse();
-  $('#pRounds').innerHTML = (past.length ? `<ul class="rounds">${past.map((r) => `<li><span>${r.n}回目</span><span class="num">${esc(fmtWhen(r.date))}　${r.rating ? '★' + r.rating : '評価なし'}${r.theater ? '　' + esc(r.theater) : ''}</span></li>`).join('')}</ul>` : '') +
+  $('#pRounds').innerHTML = (past.length ? `<ul class="rounds">${past.map((r) => `<li><span>${r.n}回目</span><span class="num">${esc(fmtWhen(r.date))}　${r.rating ? '★' + rv(r.rating) : '評価なし'}${r.theater ? '　' + esc(r.theater) : ''}</span></li>`).join('')}</ul>` : '') +
     `<button class="again" data-act="again">もう一度${C.verb}（${x.round + 1}回目を始める）</button>`;
 }
 function drawShelves(x) {
@@ -1231,8 +1241,10 @@ function drawTl(x) {
 }
 function rateHTML(r, k = 'star', clr = 'rateclear') {
   let h = '<span class="stars">';
-  for (let i = 1; i <= 5; i++) h += `<span class="st" data-${k}="${i}" role="button" aria-label="★${i}"><i style="width:${fill(r || 0, i)}%"></i></span>`;
-  return h + `</span><output class="num">${r || '—'}</output>${r ? `<button type="button" class="hint" data-act="${clr}" style="text-decoration:underline">消す</button>` : ''}`;
+  for (let i = 1; i <= 5; i++) h += `<span class="st" data-${k}="${i}" role="button" aria-label="★${i}"><i style="width:${fill(rBase(r || 0), i)}%"></i></span>`;
+  /* ＋は4・4.5を選んだときだけ出す */
+  const pk = { star: 'rplus', estar: 'erplus' }[k], pl = pk && PLUS_AT.includes(rBase(r || 0)) ? `<button type="button" class="rplus${isPlus(r) ? ' on' : ''}" data-act="${pk}" aria-pressed="${isPlus(r)}" aria-label="＋">＋</button>` : '';
+  return h + `</span>${pl}<output class="num">${r ? rv(r) : '—'}</output>${r ? `<button type="button" class="hint" data-act="${clr}" style="text-decoration:underline">消す</button>` : ''}`;
 }
 function drawRate(x) {
   const C = Cx(x), r = rt(x), va = x.series ? volRates(x) : [];
@@ -1244,7 +1256,7 @@ function drawRate(x) {
   else if (va.length) h += `<p class="avgline">${x.rateFix ? `自分で決めた評価。${C.vol}ごとの平均は ★${volAvg(x)}（${va.length}${C.vol}分）<button data-act="rateavg">平均に戻す</button>` : `${C.vol}ごとの評価の平均（${va.length}${C.vol}分）。星を押すと、${x.cat === 'music' ? 'アルバム' : 'シリーズ'}全体の評価を自分で決められる。`}</p>`;
   else if (x.series && !(x.cat === 'music' && kindOf(x) === 'live')) h += `<p class="avgline">${C.vol}ごとに星をつけると、ここはその平均になる。</p>`;
   if (x.exp > 0) {
-    if (r > 0) { const d = Math.round((r - x.exp) * 10) / 10; h += `<div class="expd">期待 ★${x.exp} → 実際 ★${r}　<b class="num">${d > 0 ? '+' : ''}${d || '±0'}</b>　${d > 0 ? '期待以上だった' : d < 0 ? '期待ほどじゃなかった' : '期待どおり'}</div>`; }
+    if (r > 0) { const d = Math.round((r - x.exp) * 10) / 10; h += `<div class="expd">期待 ★${x.exp} → 実際 ★${rv(r)}　<b class="num">${d > 0 ? '+' : ''}${d || '±0'}</b>　${d > 0 ? '期待以上だった' : d < 0 ? '期待ほどじゃなかった' : '期待どおり'}</div>`; }
     else h += `<div class="expd">期待度 ★${x.exp}。評価をつけると差が出る。</div>`;
   }
   $('#pAvg').innerHTML = h;
@@ -1428,7 +1440,7 @@ function syncSeasons() {
   }
 }
 const seaProg = (c) => (c.status === 'done' ? '観た' : c.series && c.vols ? `${c.cur}/${c.vols}話` : stLabel(c.cat, c.status));
-function seaCard(c, on) { return `<button class="pcard${c.want ? ' want' : ''}${c.status === 'done' ? ' done' : ''}${on ? ' cvr' : ''}" data-goid="${esc(c.id)}"><span class="pth vt">${phHTML(c, { prog: false })}</span><b>${esc(seaName(c))}</b><small>${rt(c) ? `<em>★${rt(c)}</em>` : ''}${esc(seaProg(c))}</small></button>`; }
+function seaCard(c, on) { return `<button class="pcard${c.want ? ' want' : ''}${c.status === 'done' ? ' done' : ''}${on ? ' cvr' : ''}" data-goid="${esc(c.id)}"><span class="pth vt">${phHTML(c, { prog: false })}</span><b>${esc(seaName(c))}</b><small>${rt(c) ? `<em>★${rv(rt(c))}</em>` : ''}${esc(seaProg(c))}</small></button>`; }
 function drawSeasons(x) {
   const el = $('#pParts'); if (!el) return;
   const p = parOf(x);
@@ -1750,10 +1762,10 @@ function askLink() {
   while (linkQ.length) {
     const [aid, i, sid] = linkQ[0], a = findItem(aid), s = findItem(sid), d = a && a.v[i];
     if (!a || !s || !d || d.sid || d.nos) { linkQ.shift(); continue; }
-    const side = (r, c) => `${r ? `<b class="num">★${r}</b>` : '<span class="hint">評価なし</span>'}${c ? `<small>${esc(c.length > 60 ? c.slice(0, 58) + '…' : c)}</small>` : ''}`;
+    const side = (r, c) => `${r ? `<b class="num">★${rv(r)}</b>` : '<span class="hint">評価なし</span>'}${c ? `<small>${esc(c.length > 60 ? c.slice(0, 58) + '…' : c)}</small>` : ''}`;
     $('#lkBody').innerHTML = `<p class="hint">「${esc(d.t)}」（${esc(a.creator)}）がシングルとアルバム『${esc(a.title)}』の${i}曲目の両方にある。つなぐと1曲として扱って、評価と感想が共通になる。評価が違うから、どっちを残すか選んでね（感想は両方あればつなげて残す）。</p>
       <div class="lkcmp"><div><span>シングル</span>${side(s.rating, s.review)}</div><div><span>アルバムの${i}曲目</span>${side(d.r, d.c)}</div></div>`;
-    $('#lkS').textContent = `シングルの${s.rating ? '★' + s.rating : '評価'}を残す`; $('#lkT').textContent = `アルバムの${d.r ? '★' + d.r : '評価'}を残す`;
+    $('#lkS').textContent = `シングルの${s.rating ? '★' + rv(s.rating) : '評価'}を残す`; $('#lkT').textContent = `アルバムの${d.r ? '★' + d.r : '評価'}を残す`;
     if (!$('#dLink').open) $('#dLink').showModal();
     return;
   }
@@ -2291,7 +2303,7 @@ function openBestPick() {
     okL: '決める', max: 10, sel: new Set(old), grid: true, cands, tabs: pickTabsFor(cat, cands()), pri,
     group: (x) => (pri(x) === 0 ? `${y}年のマイブーム` : pri(x) === 1 ? `${y}年に${C.did}もの` : mus ? x.creator || 'アーティスト未入力' : 'ほかの作品'),
     order: (p, q) => rt(q) - rt(p),
-    sub: (x) => (x._alb ? x._alb.title : mus ? (kindOf(x) === 'album' ? 'アルバム' : '') : rt(x) ? `★${rt(x)}` : ''),
+    sub: (x) => (x._alb ? x._alb.title : mus ? (kindOf(x) === 'album' ? 'アルバム' : '') : rt(x) ? `★${rv(rt(x))}` : ''),
     save: (sel) => { (S.best[cat] = S.best[cat] || {})[y] = orderedSel(old, sel); if (!S.best[cat][y].length) delete S.best[cat][y]; } });
 }
 function openBoomPick(m) {
@@ -2363,7 +2375,7 @@ function openOrdC(t) {
   if (l.length < 2) { toast('2つ以上あると並べられる'); return; }
   const done = l.filter((x) => x.tk === t && typeof x.tord === 'number'), fresh = l.length - done.length;
   ord = { t, list: l };
-  $('#ordcT').textContent = `${t}（${TIERS.find((q) => q[0] === t)[1]}）の中の順番`;
+  $('#ordcT').textContent = `${TL(t)}（${TIERS.find((q) => q[0] === t)[1]}）の中の順番`;
   $('#ordcH').textContent = done.length >= 2 && fresh ? `まだ順番が決まってないのが${fresh}${CATS[S.cat].unit}。「どっちが好き？」だと、それだけを今の順番に差し込める。` : '左ほど上（好き）。2つずつ出るのを選んでいくか、自分で並べ替える。結果は保存されて、次からその順で並ぶ。';
   $('#ordCmpB').textContent = done.length >= 2 && fresh ? `どっちが好き？で決める（新しい${fresh}${CATS[S.cat].unit}だけ）` : 'どっちが好き？で決める（直感で選ぶ）';
   $('#ordAllB').hidden = !(done.length >= 2 && fresh);
@@ -2375,7 +2387,7 @@ function cmpAsk(a, b, p) {
     cmp = { res, a, b };
     $('#cmpBar').style.width = Math.round(p * 100) + '%';
     const [l, r] = Math.random() < 0.5 ? [a, b] : [b, a];
-    const card = (x) => `<button data-cmp="${esc(x.id)}"><span class="th">${phHTML(x, { prog: false })}</span><b>${esc(x.title)}</b><small class="hint">★${rt(x)}</small></button>`;
+    const card = (x) => `<button data-cmp="${esc(x.id)}"><span class="th">${phHTML(x, { prog: false })}</span><b>${esc(x.title)}</b><small class="hint">★${rv(rt(x))}</small></button>`;
     $('#cmp').innerHTML = card(l) + card(r);
     const c = $('#cmp'); c.classList.remove('go'); void c.offsetWidth; c.classList.add('go');
     hydrate(c);
@@ -2759,7 +2771,7 @@ async function renderColl() {
 function collPick() {
   const cat = S.cat, max = clg.n * clg.m, cands = () => (cat === 'music' ? [...itemsOf(cat).filter((x) => kindOf(x) !== 'live'), ...albumTrackItems()] : itemsOf(cat));
   showPick({ title: 'コラージュに入れる作品', hint: `選んだ順に並ぶ（${max}個まで）。上のタブで種類やタグに分けて探せる。評価が高い順に並んでる。`, okL: '決める', max, keep: true, grid: true, sel: new Set(clg.sel), cands, tabs: pickTabsFor(cat, cands()),
-    order: (p, q) => rt(q) - rt(p), sub: (x) => (rt(x) ? `★${rt(x)}` : ''), save: (sel) => { clg.sel = orderedSel(clg.sel, sel); drawCollUI(); renderColl(); } });
+    order: (p, q) => rt(q) - rt(p), sub: (x) => (rt(x) ? `★${rv(rt(x))}` : ''), save: (sel) => { clg.sel = orderedSel(clg.sel, sel); drawCollUI(); renderColl(); } });
 }
 async function saveColl() {
   const cv = $('#clCv'); const blob = await new Promise((r) => cv.toBlob(r, 'image/png')); if (!blob) return;
@@ -2906,7 +2918,7 @@ function openArtist(name) {
 let re = null;
 function openRerate(x) {
   re = { x, old: rt(x), r: rt(x) };
-  $('#reH').textContent = `今の評価は ★${re.old}。付け直すと、前の評価はタイムライン（記録の履歴）に残る。`;
+  $('#reH').textContent = `今の評価は ★${rv(re.old)}。付け直すと、前の評価はタイムライン（記録の履歴）に残る。`;
   $('#reRate').innerHTML = rateHTML(re.r, 'rstar', 'none');
   $('#dRe').showModal();
 }
@@ -3217,6 +3229,8 @@ document.addEventListener('click', (e) => {
     case 'rateclear': if (x) { x.rating = 0; x.rateFix = false; logEv(x, 'rate', 0); touch(x); drawRate(x); drawTl(x); } break;
     case 'rateavg': if (x) { x.rateFix = false; touch(x); drawRate(x); toast(seaRates(x).length ? 'シーズンの平均にした' : `${Cx(x).vol}ごとの平均にした`); } break;
     case 'erateclear': draft.rating = 0; drawEditRate(); break;
+    case 'erplus': if (PLUS_AT.includes(rBase(draft.rating))) { draft.rating = isPlus(draft.rating) ? draft.rating - 0.25 : draft.rating + 0.25; drawEditRate(); } break;
+    case 'rplus': if (x) { const cur = rt(x); if (!PLUS_AT.includes(rBase(cur))) break; x.rating = isPlus(cur) ? cur - 0.25 : cur + 0.25; if ((x.series && volRates(x).length) || seaRates(x).length) x.rateFix = true; logEv(x, 'rate', x.rating); touch(x); drawRate(x); drawTl(x); } break;
     case 'xrateclear': draft.exp = 0; drawEditRate(); break;
     case 'dust': if (x) { x.touched = Date.now(); logEv(x, 'dust', 1); save(); renderPage(x); toast('ふっ…きれいになった'); } break;
     case 'wishbuy': if (x && x.wish) {
@@ -3324,7 +3338,7 @@ document.addEventListener('click', (e) => {
     case 'reok': if (re) {
       const { x: rx, old, r } = re;
       if (!r) { toast('星を選んでね'); break; }
-      if (r !== old) { rx.rating = r; if (rx.series && volRates(rx).length) rx.rateFix = true; rx.log.push({ t: Date.now(), k: 'rerate', v: [old, r] }); touch(rx); toast(`★${old} → ★${r} に再評価した`); }
+      if (r !== old) { rx.rating = r; if (rx.series && volRates(rx).length) rx.rateFix = true; rx.log.push({ t: Date.now(), k: 'rerate', v: [old, r] }); touch(rx); toast(`★${rv(old)} → ★${rv(r)} に再評価した`); }
       re = null; $('#dRe').close(); if (curItem() === rx) renderPage(rx);
     } break;
     case 'trackadd': if (x) { x.vols = (x.vols || 0) + 1; touch(x); renderPage(x); openVol(x, x.vols); } break;
@@ -3344,7 +3358,7 @@ document.addEventListener('click', (e) => {
     case 'ordcmpall': $('#dOrdC').close(); runCmp(true); break;
     case 'ordman': $('#dOrdC').close(); openOrd(); break;
     case 'ordok': if (ord && ord.tmp && ord.save) { ord.save(ord.tmp); save(); $('#dOrd').close(); drawList(); toast('順番を保存した'); }
-      else if (ord && ord.tmp) { ord.tmp.forEach((q, i) => { q.tord = i; q.tk = ord.t; }); save(); $('#dOrd').close(); drawList(); toast(`${ord.t}の順番を保存した`); } break;
+      else if (ord && ord.tmp) { ord.tmp.forEach((q, i) => { q.tord = i; q.tk = ord.t; }); save(); $('#dOrd').close(); drawList(); toast(`${TL(ord.t)}の順番を保存した`); } break;
     case 'cmpeq': if (cmp) { const c = cmp; cmp = null; c.res(c.b); } break;
     case 'cropok': cropFinish(false); break;
     case 'cropauto': cropAuto(); break;
