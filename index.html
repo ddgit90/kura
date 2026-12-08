@@ -70,7 +70,7 @@
   <div class="photo">
     <div class="pv" id="photoPv"></div>
     <div class="pa">
-      <label class="btn sm" style="display:grid;place-items:center">写真を選ぶ<input type="file" id="photoIn" accept="image/*" hidden></label>
+      <div class="pk2"><label class="btn sm" style="display:grid;place-items:center">写真を選ぶ<input type="file" id="photoIn" accept="image/*" hidden></label><button type="button" class="btn sm" data-act="paste" data-in="photoIn">貼り付け</button></div>
       <button type="button" class="btn sm" id="photoRm" data-act="photorm">写真を外す</button>
       <div class="sws" id="sws" aria-label="写真がないときの色"></div>
     </div>
@@ -207,7 +207,7 @@
   <div class="volph" id="volPh">
     <div class="pv" id="volPv"></div>
     <div class="pa">
-      <label class="btn sm" style="display:grid;place-items:center">写真を選ぶ<input type="file" id="volIn" accept="image/*" hidden></label>
+      <div class="pk2"><label class="btn sm" style="display:grid;place-items:center">写真を選ぶ<input type="file" id="volIn" accept="image/*" hidden></label><button type="button" class="btn sm" data-act="paste" data-in="volIn">貼り付け</button></div>
       <button type="button" class="btn sm" id="volRm" data-act="volphotorm">写真を外す</button>
       <div class="tg"><span>表紙にする<small>棚や一覧に出る表紙</small></span><button type="button" class="sw2" id="volCvSw" role="switch" aria-checked="false" aria-label="表紙にする"></button></div>
     </div>
@@ -256,7 +256,7 @@
   <div class="volph">
     <div class="pv" id="ptPv"></div>
     <div class="pa">
-      <label class="btn sm" style="display:grid;place-items:center">写真を選ぶ<input type="file" id="ptIn" accept="image/*" hidden></label>
+      <div class="pk2"><label class="btn sm" style="display:grid;place-items:center">写真を選ぶ<input type="file" id="ptIn" accept="image/*" hidden></label><button type="button" class="btn sm" data-act="paste" data-in="ptIn">貼り付け</button></div>
       <button type="button" class="btn sm" id="ptRm" data-act="ptphotorm">写真を外す</button>
       <div class="tg"><span>表紙にする<small>棚や一覧に出る表紙</small></span><button type="button" class="sw2" id="ptCvSw" role="switch" aria-checked="false" aria-label="表紙にする"></button></div>
     </div>
@@ -292,11 +292,13 @@
     <li>追加・編集画面の「写真を選ぶ」から。</li>
     <li>「写真を動かす」は、枠の中で写真をずらして大きさを変えるやり方。</li>
     <li>「枠で切り抜く」は、枠の角や辺を動かして好きな形で切り抜く。表紙のふちに近づけると吸いつく。</li>
+    <li>写真は「写真を選ぶ」のほかに、コピーした画像を「貼り付け」でも入れられる（巻・パートの写真も同じ）。パソコンならCtrl+V（⌘V）でもOK。</li>
     <li>スクショなら「スクショから表紙だけ自動で囲む」で、まわりの余計なところを避けて囲んでくれる。上下は表紙の左右のふちが続いてるところで決めるので、下に文字や線があってもぴったり止まる。</li>
   </ul></details>
   <details><summary>見え方を変える</summary><ul>
     <li>上の4つのボタンで「棚・表紙・リスト・ランキング」を切り替える。</li>
     <li>並べ替え（追加順など）は、同じのをもう一度押すと上下が逆になる（↓↑で表示）。</li>
+    <li>「時系列順」は、観た・読んだ日（読み終わった日）で並ぶ。月ごとに見出しが出て、表紙の下に「12/8」みたいに日付が出る。読んでる途中のものは始めた日（「11/20〜」）、ライブはライブの日。日付がないものは一番下の「日付なし」にまとまる。</li>
     <li>漫画・本・アニメ・ドラマは、追加・編集で「読んでる／観てる」を押すと続きもの（話数を記録）が自動で入る。いらなければ切ればOK（切ったらもう勝手に入らない）。読切は入らない。</li>
     <li>2本指でつまむと、1段ずつ細かく並ぶ。表紙は横に3つ→4つ→5つ…（並んでる数まで）、一覧は1列→2列→3列、ティア表は1段に並ぶ数が1つ〜いちばん多い段の数まで変わる、棚は全体が小さくなる。広げると1段ずつ戻る。部屋・見え方ごとに覚える。</li>
     <li>作品が多いと右端に「あ・か・さ…」や年が出る。なぞるとその場所まで飛べる（並び順に合わせて変わる）。</li>

@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const KEY = 'kura.v1';
-const VER = 'v51';
+const VER = 'v52';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -354,6 +354,25 @@ function vSpan(c, i, t, b) {
   }
   return best;
 }
+/* ===== 写真：選ぶ・貼り付け（コピーした画像）。どちらも同じ切り抜きへ ===== */
+const PIMG = {};
+for (const id of ['photoIn', 'volIn', 'ptIn']) $('#' + id).addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f && PIMG[id]) PIMG[id](f); });
+/* いま開いてる画面で、貼り付けた画像を入れる先 */
+const pasteTarget = () => ($('#dCrop').open ? null : $('#dPart').open ? 'ptIn' : $('#dVol').open && !$('#volPh').hidden ? 'volIn' : $('#dEdit').open ? 'photoIn' : null);
+const imgFile = (b, t) => new File([b], `paste.${(t.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: t });
+async function pasteBtn(id) {
+  if (!navigator.clipboard || !navigator.clipboard.read) { toast('このブラウザはボタンで貼り付けできない。タイトル欄を長押し →「ペースト」でも入る'); return; }
+  try {
+    for (const it of await navigator.clipboard.read()) { const t = it.types.find((q) => q.startsWith('image/')); if (t) { PIMG[id](imgFile(await it.getType(t), t)); return; } }
+    toast('コピーしたものに画像がない。画像を長押し →「コピー」してからもう一度');
+  } catch (e) { toast(e && e.name === 'NotAllowedError' ? '貼り付けが許可されなかった。もう一度押して「ペースト」を選んでね' : '貼り付けできなかった'); }
+}
+/* Ctrl+V や、入力欄に画像をペーストしたとき */
+document.addEventListener('paste', (e) => {
+  const id = pasteTarget(); if (!id || !e.clipboardData) return;
+  const f = [...(e.clipboardData.files || [])].find((q) => q.type.startsWith('image/')) || [...(e.clipboardData.items || [])].map((q) => (q.kind === 'file' && q.type.startsWith('image/') ? q.getAsFile() : null)).find(Boolean);
+  if (!f) return; e.preventDefault(); PIMG[id](f);
+});
 /* 辺を、近くのはっきりした境目に吸いつける */
 function snapEdge(c, horiz, pos, a, b) {
   const f = c.k / c.fs, p = Math.round(pos * f), span = Math.max(1, b - a); let bi = -1, bs = 0;
@@ -533,6 +552,24 @@ function fmtWhen(d) {
   const [y, m, dd] = d.split('-');
   return dd ? `${+y}/${+m}/${+dd}` : m ? `${+y}年${+m}月` : `${+y}年`;
 }
+/* ===== 時系列順：観た・読んだ日（読み終わった日。読んでる途中は始めた日、ライブはライブの日）で並べる ===== */
+const dstr = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function tlInfo(x) {
+  if (!x) return { d: '', s: '' };
+  if (x._grp) x = x._cv || x;
+  if (x._alb) x = x._alb;
+  let o = { d: '', s: '' };
+  if (x.cat === 'music' && kindOf(x) === 'live') o = { d: x.ldate || '', s: 'live' };
+  else if (x.status === 'done' && x.date) o = { d: x.date, s: 'done' };
+  else if (x.status === 'doing') { const ev = [...(x.log || [])].reverse().find((q) => q.k === 'st' && q.v === 'doing'); if (ev) o = { d: dstr(ev.t), s: 'doing' }; }
+  if (!o.d) { const r = (x.rounds || []).map((q) => q.date).filter(Boolean).sort().pop(); if (r) o = { d: r, s: 'done' }; }
+  if (hasSea(x)) for (const k of kidsOf(x)) { const q = tlInfo(k); if (q.d && (!o.d || whenT(q.d) > whenT(o.d))) o = q; } /* シーズンは一番新しいの */
+  return o;
+}
+/* 見出し：2026年12月（年だけわかるものは「2026年」） */
+const tlHead = (d) => { if (!d) return '日付なし'; const [y, m] = d.split('-'); return m ? `${+y}年${+m}月` : `${+y}年`; };
+/* 表紙に出す日：12/8（月まで → 12月） */
+const tlDay = (o) => { if (!o.d) return ''; const [, m, dd] = o.d.split('-'); return m ? (dd ? `${+m}/${+dd}` : `${+m}月`) + (o.s === 'doing' ? '〜' : '') : ''; };
 function whenT(d) { return !d ? 0 : new Date(d.length === 4 ? d + '-01-01T12:00' : d.length === 7 ? d + '-01T12:00' : d + 'T12:00').getTime(); }
 /* 範囲の文字（1-5, 7）⇔ 番号の集まり */
 function parseRanges(s, max) {
@@ -646,6 +683,11 @@ function visible() {
     creator: (x, y) => (!x.creator - !y.creator) || coll.compare(norm(x.creator), norm(y.creator)) || coll.compare(titleKey(x), titleKey(y)),
   };
   if (mixOn() && S.view.music !== 'rank') { const inA = inAlbums(); a = a.map((x) => (inA.has(x.id) ? { ...x, _inAlb: inA.get(x.id) } : x)).concat(mixTracks(q)); }
+  if (S.sort === 'time') { /* 日付のないものは、逆にしても一番下 */
+    const T = new Map(a.map((x) => [x, tlInfo(x)])), has = a.filter((x) => T.get(x).d), no = a.filter((x) => !T.get(x).d).sort(by.new);
+    has.sort((x, y) => whenT(T.get(y).d) - whenT(T.get(x).d) || T.get(y).d.length - T.get(x).d.length || y.created - x.created);
+    return [...(S.sortRev ? has.reverse() : has), ...no];
+  }
   const r = S.sort === 'rate' ? rankSort(a) : a.sort(by[S.sort] || by.new);
   return S.sortRev ? r.reverse() : r;
 }
@@ -707,7 +749,7 @@ function render(anim = false) {
     for (const old of $$('span', g)) { if (old.classList.contains('out')) { old.remove(); continue; } old.classList.add('out'); setTimeout(() => old.remove(), 450); }
     const sp = document.createElement('span'); sp.textContent = C.name; g.append(sp); g.style.setProperty('--gl', [...C.name].length);
     $('#roomName').innerHTML = `<span>${C.name}</span>`; $('#roomName').classList.toggle('long', [...C.name].length > 4);
-    ui.sorts = [['new', '追加順'], ['upd', '更新順'], ['rate', '評価順'], ['title', 'タイトル順'], ['creator', `${C.creator.split('・')[0]}順`]];
+    ui.sorts = [['new', '追加順'], ['upd', '更新順'], ['time', '時系列順'], ['rate', '評価順'], ['title', 'タイトル順'], ['creator', `${C.creator.split('・')[0]}順`]];
   }
   $('#dock').style.gridTemplateColumns = `repeat(${vis.length},1fr)`; $('#dock .ind').style.width = `calc((100% - 12px) / ${vis.length})`;
   { const D = $('#dock'), ro = roomOrder(); if ($$('#dock .dk').map((q) => q.dataset.cat).join() !== ro.join()) for (const k of ro) { const q = D.querySelector(`.dk[data-cat="${k}"]`); if (q) D.appendChild(q); } } /* 部屋の並び（設定で変えたとき） */
@@ -848,9 +890,31 @@ function drawList0(anim = false) {
     el.innerHTML = `<ul class="rows">${a.map(KW((x, i) => { const r = rt(x), p = progText(x); return `<li><button class="row" data-id="${esc(x.id)}" style="--i:${I(i)}"><span class="th vt${x.cat === 'music' ? ' sq' : x.cat === 'owarai' ? ' wd' : ''}">${phHTML(x)}</span><span class="tx"><b>${esc(x.title)}</b><small>${esc(meta(x)) || '　'}</small>${mixTag(x)}<span class="pill${x.status === 'doing' ? ' doing' : ''}">${esc(stL(x))}${p ? '　' + p : ''}</span>${x.round > 1 ? `<span class="pill">${x.round}回目</span>` : ''}${x.hours ? `<span class="pill">${x.hours}時間</span>` : ''}${x.want ? `<span class="pill">${esc(wantForm(x) || 'ほしい')}</span>` : x.wish ? `<span class="pill">${esc(wishTxt(x))}</span>` : ''}${xbtn(x)}${grpLab(x)}</span><span class="rt">${r ? `<b class="num">${r}</b><br>${starsHTML(r)}` : '<small>—</small>'}</span></button></li>` + (boxOpen(x) && canKids(x) ? `<li class="kidsli">${kidsHTML(x)}</li>` : ''); }, true)).join('')}</ul>`;
   }
   if (shHead) el.insertAdjacentHTML('afterbegin', shHead);
+  if (S.sort === 'time') tlMarks(el);
   hydrate(el);
 }
 
+/* 時系列順：月ごとの見出しと、表紙ごとの日付 */
+const TL_BOX = '.covers,.shelf,.tickets,.discs,.ytg,.screens,.gallery,.rows';
+function tlMarks(el) {
+  const cs = $$('[data-tl]', el), cnt = new Map(); let last = null, lastG = null;
+  for (const c of cs) cnt.set(c.dataset.tl, (cnt.get(c.dataset.tl) || 0) + 1);
+  for (const c of cs) {
+    const day = c.dataset.tld, box = c.closest(TL_BOX);
+    if (day && !c.querySelector('.r small.num')) { /* チケットは日付がもう出てるので足さない */
+      const b = document.createElement('span'); b.className = 'tld num'; b.textContent = day;
+      if (box && box.matches('.shelf')) { b.classList.add('onsp'); c.append(b); }
+      else { const t = c.querySelector('.tx > b, .l > .t, :scope > b') || c.querySelector('b'); if (t) t.before(b); else c.append(b); }
+    }
+    const k = c.dataset.tl, g = c.dataset.g || null;
+    if (k === last || (g && g === lastG)) { lastG = g; continue; } /* まとめの途中では切らない */
+    last = k; lastG = g;
+    let n = c; while (n.parentElement && !n.parentElement.matches(TL_BOX)) n = n.parentElement;
+    if (!n.parentElement) continue;
+    const h = document.createElement(n.parentElement.tagName === 'UL' ? 'li' : 'div'); h.className = 'tlh'; h.innerHTML = `<b>${esc(k)}</b><small class="num">${cnt.get(k)}</small>`;
+    n.before(h);
+  }
+}
 const albumTap = (x) => x.cat === 'music' && kindOf(x) === 'album';
 /* 押すとその場で中身が開く作品：アルバム（曲）、シーズンのあるアニメ、続きものの本（巻） */
 const bookSer = (x) => x.cat === 'book' && !!x.series && ((x.unit !== 'ep' && x.vols > 0 && x.vols <= 300) || (partMode(x) === 'vol' && (x.parts || []).length > 0));
@@ -1227,7 +1291,7 @@ function kidHead(p, n, li) {
   const inner = `<button class="kht" data-xopen="${esc(p.id)}"><b>${esc(p.title)}</b><small>▴ ${what}・押すと閉じる</small></button>${add}${pg}`;
   return li ? `<li class="kidhead" data-kp="${esc(p.id)}">${inner}</li>` : `<div class="kidhead" data-kp="${esc(p.id)}">${inner}</div>`;
 }
-const KW = (fn, li) => (x, i) => { if (x._head) return kidHead(x._head, x._n, li); let h = fn(x, i); if (x._g) h = h.replace('class="', `data-g="${esc(x._g)}" class="`); if (x._gt) h = h.replace('class="', `data-gt="${esc(x._gt)}" class="`); if (!x._kid) return x._at ? h.replace(`data-id="${esc(x.id)}"`, x._at) : h; h = h.replace('class="', `data-kp="${esc(x._kid)}" class="kidc `); if (x._at) h = h.replace(`data-id="${esc(x.id)}"`, x._at); return h; };
+const KW = (fn, li) => (x, i) => { if (x._head) return kidHead(x._head, x._n, li); let h = fn(x, i); if (S.sort === 'time' && !x._kid) { const o = tlInfo(x._headOf || x); h = h.replace('class="', `data-tl="${esc(tlHead(o.d))}" data-tld="${esc(tlDay(o))}" class="`); } if (x._g) h = h.replace('class="', `data-g="${esc(x._g)}" class="`); if (x._gt) h = h.replace('class="', `data-gt="${esc(x._gt)}" class="`); if (!x._kid) return x._at ? h.replace(`data-id="${esc(x.id)}"`, x._at) : h; h = h.replace('class="', `data-kp="${esc(x._kid)}" class="kidc `); if (x._at) h = h.replace(`data-id="${esc(x.id)}"`, x._at); return h; };
 
 /* お笑いの自分で足した種類（設定） */
 function drawOwk() { const el = $('#owkList'); if (!el) return; const l = Object.entries(CK).flatMap(([c, [k]]) => (S.set[k] || []).map((n) => [c, n])); el.innerHTML = l.length ? l.map(([c, n]) => `<button class="chip" data-act="owkdel" data-c="${c}" data-k="${esc(n)}"><small>${esc(CATS[c].name)}</small> ${esc(n)}<i aria-hidden="true">×</i></button>`).join('') : '<span class="hint">まだない。漫画・お笑いの追加・編集の「種類」の「＋ 足す」で足せる。</span>'; }
@@ -1785,12 +1849,12 @@ $('#ptN').addEventListener('change', async (e) => {
 $('#ptPrice').addEventListener('change', (e) => { const c = curPart(); if (!c) return; const v = int(e.target.value); if (v) { if (!c.p.p || c.p.pt == null) c.p.pt = c.x.old ? 0 : Date.now(); c.p.p = v; } else { delete c.p.p; delete c.p.pt; } touch(c.x); drawPartSheet(); });
 $('#ptDate').addEventListener('change', (e) => { const c = curPart(); if (!c) return; c.p.date = e.target.value; touch(c.x); });
 $('#ptCvSw').addEventListener('click', () => { const c = curPart(); if (!c) return; if (!c.p.img && c.x.coverPart !== c.p.id) { toast('先に写真を入れてね'); return; } c.x.coverPart = c.x.coverPart === c.p.id ? '' : c.p.id; touch(c.x); setSw('#ptCvSw', c.x.coverPart === c.p.id); toast(c.x.coverPart ? `${c.P.name}を表紙にした` : '表紙を元に戻した'); });
-$('#ptIn').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; e.target.value = ''; const c = curPart(); if (!f || !c) return;
+PIMG.ptIn = async (f) => {
+  const c = curPart(); if (!f || !c) return;
   const r = await cropImage(f, defaultAr(c.x.cat)); if (!r) return;
   const k = partKey(c.x, c.p);
   try { await idb.set(k, r.blob); forget(k); c.p.img = true; touch(c.x); drawPartSheet(); } catch (err) { toast('写真を保存できなかった'); }
-});
+};
 $('#dPart').addEventListener('close', () => { clearTimeout(pct); const c = part && findItem(part.id); if (c) { save(); if (curItem() === c) renderPage(c); render(); } part = null; });
 $('#volTitle').addEventListener('input', (e) => {
   const x = vol && findItem(vol.id); if (!x) return;
@@ -1804,8 +1868,8 @@ $('#volPrice').addEventListener('change', (e) => {
   if (p) { if (!d.p) d.pt = x.old ? 0 : Date.now(); d.p = p; } else { delete d.p; delete d.pt; }
   touch(x);
 });
-$('#volIn').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f || !vol) return;
+PIMG.volIn = async (f) => {
+  if (!f || !vol) return;
   const x = findItem(vol.id), n = vol.n; if (!x) return;
   const r = await cropImage(f, defaultAr(x.cat)); if (!r) return;
   const k = `${x.id}~${n}`;
@@ -1815,7 +1879,7 @@ $('#volIn').addEventListener('change', async (e) => {
     if (!x.coverVol && !x.img) { x.coverVol = n; toast(`${Cx(x).volN(n)}を表紙にした`); }
     touch(x); drawVolSheet();
   } catch (err) { toast('写真を保存できなかった'); }
-});
+};
 $('#dVol').addEventListener('close', () => { const x = vol && findItem(vol.id); clearTimeout(vct); if (x) { for (const k of Object.keys(x.v)) if (!Object.keys(x.v[k]).length) delete x.v[k]; save(); if (curItem() === x) renderPage(x); else if ($('#page').hidden) drawList(); } vol = null; });
 
 /* ===== 追加・編集 ===== */
@@ -2077,11 +2141,11 @@ async function drawPhoto() {
   const u = draft.newImg ? URL.createObjectURL(draft.newImg.blob) : draft.img && !draft.rmImg ? await imgURL(draft.id) : null;
   if (u) pv.innerHTML = `<img src="${u}" alt="" style="width:100%;height:100%;object-fit:cover">`;
 }
-$('#photoIn').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+PIMG.photoIn = async (f) => {
+  if (!f || !draft) return;
   const r = await cropImage(f, defaultAr(draft.cat));
   if (r) { draft.newImg = r; draft.rmImg = false; drawPhoto(); }
-});
+};
 $('#fEdit').addEventListener('input', (e) => { if ((e.target.name === 'title' || e.target.name === 'creator') && !draft.newImg && !(draft.img && !draft.rmImg)) drawPhoto(); });
 $('#fEdit').addEventListener('submit', async (e) => {
   const f = e.target, title = f.title.value.trim(), C = CATS[draft.cat];
@@ -2577,6 +2641,7 @@ function secKey(x) {
     case 'creator': return x.creator ? kanaRow(x.creator) : '—';
     case 'rate': { const r = rt(x); return r ? `★${Math.floor(r)}` : '—'; }
     case 'upd': return String(new Date(x.updated).getFullYear()).slice(2) + '年';
+    case 'time': { const d = tlInfo(x).d; if (!d) return '—'; const [y, m] = d.split('-'); return m ? `${y.slice(2)}/${+m}` : `${y.slice(2)}年`; }
     default: return String(new Date(x.created).getFullYear()).slice(2) + '年';
   }
 }
@@ -3268,6 +3333,7 @@ document.addEventListener('click', (e) => {
     case 'cropok': cropFinish(false); break;
     case 'cropauto': cropAuto(); break;
     case 'cropraw': cropFinish(true); break;
+    case 'paste': pasteBtn(a.dataset.in); break;
     case 'photorm': draft.newImg = null; draft.rmImg = true; drawPhoto(); break;
     case 'moveroom': {
       const x = draft && draft.id && findItem(draft.id), to = x && moveTo(x); if (!to) break;
@@ -3369,7 +3435,7 @@ $('#dEdit').addEventListener('cancel', (e) => { if (!canClose($('#dEdit'))) e.pr
 })();
 $('#q').addEventListener('input', (e) => { ui.q = e.target.value.trim(); drawList(); });
 /* 並べ替え：同じのをもう一度押すと上下が逆になる */
-const SORT_HINT = { new: ['新しい順', '古い順'], upd: ['最近さわった順', '前にさわった順'], rate: ['高い順', '低い順'], title: ['あ→ん', 'ん→あ'], creator: ['あ→ん', 'ん→あ'] };
+const SORT_HINT = { new: ['新しい順', '古い順'], upd: ['最近さわった順', '前にさわった順'], time: ['観た・読んだ日が新しい順', '古い順'], rate: ['高い順', '低い順'], title: ['あ→ん', 'ん→あ'], creator: ['あ→ん', 'ん→あ'] };
 function drawSortB() { const L = ui.sorts || [], cur = L.find((q) => q[0] === S.sort) || L[0]; if (!cur) return; $('#sortB').innerHTML = `${esc(cur[1])}<i>${S.sortRev ? '↑' : '↓'}</i>`; $('#sortM').innerHTML = L.map(([k, l]) => `<button type="button" data-sk="${k}" class="${k === S.sort ? 'on' : ''}"><span>${esc(l)}</span><small>${k === S.sort ? `${S.sortRev ? '↑' : '↓'} ${SORT_HINT[k][S.sortRev ? 1 : 0]}・もう一度押すと逆に` : SORT_HINT[k][0]}</small></button>`).join(''); }
 $('#sortB').addEventListener('click', (e) => { e.stopPropagation(); const m = $('#sortM'); m.hidden = !m.hidden; });
 $('#sortM').addEventListener('click', (e) => { const b = e.target.closest('[data-sk]'); if (!b) return; e.stopPropagation(); const k = b.dataset.sk; if (k === S.sort) S.sortRev = !S.sortRev; else { S.sort = k; S.sortRev = false; } save(); drawSortB(); drawList(); if (k !== S.sort || true) $('#sortM').hidden = true; });
