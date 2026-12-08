@@ -79,13 +79,11 @@
   <label class="f"><span id="titleL">タイトル</span><input name="title" required autocomplete="off" maxlength="120"></label>
   <p class="hint dup" id="dupHint" hidden></p>
   <label class="f adv">よみがな（なくてもOK。入れるとタイトル順が五十音どおりになる）<input name="yomi" autocomplete="off" maxlength="120" placeholder="例：しんげきのきょじん"></label>
-  <div class="r2">
-    <label class="f"><span id="creatorL">作者</span><input name="creator" list="crList" autocomplete="off" maxlength="80"></label>
-    <label class="f adv">年<input name="year" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="例：2019"></label>
-  </div>
+  <label class="f"><span id="creatorL">作者</span><input name="creator" list="crList" autocomplete="off" maxlength="80"></label>
   <p class="hint parhint" id="parHint" hidden></p>
   <div class="rolepick" id="rolePick" hidden></div>
   <div class="tagpick qpick" data-q="creator"></div>
+  <label class="f adv"><span id="yearL">年</span><span class="ymd"><input name="year" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="2019" aria-label="年"><i>年</i><input name="ym" inputmode="numeric" autocomplete="off" maxlength="2" placeholder="−" aria-label="月"><i>月</i><input name="yd" inputmode="numeric" autocomplete="off" maxlength="2" placeholder="−" aria-label="日"><i>日</i></span></label>
   <div class="gnrF"><div class="gnrh"><span class="hint">ジャンル</span><div class="fchips" id="gnrSel"></div><button type="button" class="lnk" id="gnrPickB" data-act="gnrpick">＋ 選ぶ</button></div>
     <div id="gnrPick" hidden><div class="fchips" id="gnrList"></div><div class="addrow"><label class="f"><input id="gnrNew" autocomplete="off" maxlength="20" placeholder="ないときは入れる（例：バトル）" aria-label="新しいジャンル"></label><button type="button" class="btn sm" data-act="gnradd">足す</button></div></div>
     <input type="hidden" name="genre"></div>
@@ -298,7 +296,8 @@
   <details><summary>見え方を変える</summary><ul>
     <li>上の4つのボタンで「棚・表紙・リスト・ランキング」を切り替える。</li>
     <li>並べ替え（追加順など）は、同じのをもう一度押すと上下が逆になる（↓↑で表示）。</li>
-    <li>「時系列順」は、観た・読んだ日（読み終わった日）で並ぶ。月ごとに見出しが出て、表紙の下に「12/8」みたいに日付が出る。読んでる途中のものは始めた日（「11/20〜」）、ライブはライブの日。日付がないものは一番下の「日付なし」にまとまる。</li>
+    <li>公開日（映画は公開日、アニメ・ドラマは放送日、漫画・本・音楽・ゲームは発売日）は、追加・編集の「詳細」で年・月・日を入れられる。月と日はわかるときだけでOK。</li>
+    <li>並べ替えの「公開順（発売順・放送順）」で、その日の新しい順に並ぶ。年ごとに見出しが出て、表紙の下に「7/19」みたいに月日が出る。日付がないものは一番下の「日付なし」にまとまる。</li>
     <li>漫画・本・アニメ・ドラマは、追加・編集で「読んでる／観てる」を押すと続きもの（話数を記録）が自動で入る。いらなければ切ればOK（切ったらもう勝手に入らない）。読切は入らない。</li>
     <li>2本指でつまむと、1段ずつ細かく並ぶ。表紙は横に3つ→4つ→5つ…（並んでる数まで）、一覧は1列→2列→3列、ティア表は1段に並ぶ数が1つ〜いちばん多い段の数まで変わる、棚は全体が小さくなる。広げると1段ずつ戻る。部屋・見え方ごとに覚える。</li>
     <li>作品が多いと右端に「あ・か・さ…」や年が出る。なぞるとその場所まで飛べる（並び順に合わせて変わる）。</li>

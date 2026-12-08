@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const KEY = 'kura.v1';
-const VER = 'v52';
+const VER = 'v53';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -186,6 +186,7 @@ function normalize(d) {
   return o;
 }
 function fix(x) {
+  if (typeof x.rd !== 'string' || !/^\d{4}-\d{2}(-\d{2})?$/.test(x.rd)) x.rd = '';
   delete x.cn; delete x.added; /* v50で一時的に入れた「追加順」用の印は使わないので消す */
   x.created = x.created || Date.now(); x.updated = x.updated || x.created;
   if (!Array.isArray(x.log)) x.log = [{ t: x.created, k: 'add' }].concat(x.status === 'done' ? [{ t: whenT(x.date), k: 'st', v: 'done', d: x.date || '?' }] : []);
@@ -545,31 +546,46 @@ function phHTML(x, o = {}) {
 /* 文章の中のURLを押せるリンクにする（http(s)://〜） */
 const linkify = (t) => esc(t).replace(/https?:\/\/[^\s<>"'（）「」『』、。！？]+/g, (u) => { const clean = u.replace(/[.,!?;:)\]]+$/, ''), rest = u.slice(clean.length); let label = clean.replace(/^https?:\/\/(www\.)?/, ''); if (label.length > 42) label = label.slice(0, 40) + '…'; return `<a class="ulink" href="${clean}" target="_blank" rel="noopener noreferrer">${label}</a>${rest}`; });
 const isCl = (x) => x.cat === 'music' && kindOf(x) !== 'live' && gensOf(x).includes('クラシック');
-const meta = (x) => x.cat === 'owarai' ? [owLab(x), x.creator, x.show, x.year].filter(Boolean).join('　') : x._alb ? [`『${x._alb.title}』${x._n}曲目`, x.creator].filter(Boolean).join('　') : x.cat === 'music' ? (kindOf(x) === 'live' ? [x.creator, x.venue, x.ldate ? fmtWhen(x.ldate) : ''] : [kindOf(x) === 'album' ? 'アルバム' : kindOf(x) === 'video' ? 'ライブ映像' : '', x.creator, isCl(x) ? x.perf : '', x.genre, x.year]).filter(Boolean).join('　') : [x.kind === 'drama' ? 'ドラマ' : x.cat === 'manga' && x.kind ? kindLab(x) : '', x.creator, x.cat === 'game' ? x.platform : '', x.season, x.year].filter(Boolean).join('　');
+const meta = (x) => x.cat === 'owarai' ? [owLab(x), x.creator, x.show, yearTxt(x)].filter(Boolean).join('　') : x._alb ? [`『${x._alb.title}』${x._n}曲目`, x.creator].filter(Boolean).join('　') : x.cat === 'music' ? (kindOf(x) === 'live' ? [x.creator, x.venue, x.ldate ? fmtWhen(x.ldate) : ''] : [kindOf(x) === 'album' ? 'アルバム' : kindOf(x) === 'video' ? 'ライブ映像' : '', x.creator, isCl(x) ? x.perf : '', x.genre, yearTxt(x)]).filter(Boolean).join('　') : [x.kind === 'drama' ? 'ドラマ' : x.cat === 'manga' && x.kind ? kindLab(x) : '', x.creator, x.cat === 'game' ? x.platform : '', x.season, yearTxt(x)].filter(Boolean).join('　');
 /* 日付：'2015' / '2015-05' / '2015-05-03' / '' */
 function fmtWhen(d) {
   if (!d) return '時期不明';
   const [y, m, dd] = d.split('-');
   return dd ? `${+y}/${+m}/${+dd}` : m ? `${+y}年${+m}月` : `${+y}年`;
 }
-/* ===== 時系列順：観た・読んだ日（読み終わった日。読んでる途中は始めた日、ライブはライブの日）で並べる ===== */
-const dstr = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/* ===== 公開日（発売日・放送日）：x.year は年だけ、x.rd に月日まで（わかるぶんだけ '2019-07' / '2019-07-19'） ===== */
+const RDW = { movie: '公開', anime: '放送', drama: '放送', owarai: '公開', art: '制作', manga: '発売', book: '発売', music: '発売', game: '発売' };
+const rdWord = (cat) => RDW[cat] || '発売';
+/* 「2019」「2019.7.19」「2019/7」「2019年7月19日」「20190719」→ { y, rd } */
+function parseRD(v) {
+  const t = z2h(v).trim(); if (!t) return { y: '', rd: '' };
+  let m = t.match(/^(\d{4})(\d{2})(\d{2})$/) || t.match(/^(\d{4})(\d{2})$/) || t.match(/^(\d{4})(?:\s*[.\/\-年]\s*(\d{1,2})(?:\s*[.\/\-月]\s*(\d{1,2})\s*日?)?\s*月?)?\s*年?$/);
+  if (!m) return { y: t.slice(0, 6), rd: '' };
+  const y = m[1], mo = m[2] && +m[2] >= 1 && +m[2] <= 12 ? +m[2] : 0, d = mo && m[3] && +m[3] >= 1 && +m[3] <= 31 ? +m[3] : 0;
+  return { y, rd: mo ? `${y}-${String(mo).padStart(2, '0')}${d ? '-' + String(d).padStart(2, '0') : ''}` : '' };
+}
+/* 年・月・日の欄から。年の欄に「2019.7.19」と入れてもOK */
+function readRD(f) {
+  const p = parseRD(f.year.value); if (p.rd || !/^\d{4}$/.test(p.y)) return { year: p.y, rd: p.rd };
+  const m = +z2h(f.ym.value) || 0, d = +z2h(f.yd.value) || 0;
+  return { year: p.y, rd: m >= 1 && m <= 12 ? `${p.y}-${String(m).padStart(2, '0')}${d >= 1 && d <= 31 ? '-' + String(d).padStart(2, '0') : ''}` : '' };
+}
+/* 表示：2019/7/19・2019年7月・2019 */
+const yearTxt = (x) => (x.rd ? fmtWhen(x.rd) : x.year || '');
+/* 時系列順（公開順）で使う日 */
 function tlInfo(x) {
-  if (!x) return { d: '', s: '' };
+  if (!x) return { d: '' };
   if (x._grp) x = x._cv || x;
   if (x._alb) x = x._alb;
-  let o = { d: '', s: '' };
-  if (x.cat === 'music' && kindOf(x) === 'live') o = { d: x.ldate || '', s: 'live' };
-  else if (x.status === 'done' && x.date) o = { d: x.date, s: 'done' };
-  else if (x.status === 'doing') { const ev = [...(x.log || [])].reverse().find((q) => q.k === 'st' && q.v === 'doing'); if (ev) o = { d: dstr(ev.t), s: 'doing' }; }
-  if (!o.d) { const r = (x.rounds || []).map((q) => q.date).filter(Boolean).sort().pop(); if (r) o = { d: r, s: 'done' }; }
-  if (hasSea(x)) for (const k of kidsOf(x)) { const q = tlInfo(k); if (q.d && (!o.d || whenT(q.d) > whenT(o.d))) o = q; } /* シーズンは一番新しいの */
-  return o;
+  if (x.cat === 'music' && kindOf(x) === 'live') return { d: x.ldate || '' };
+  const own = x.rd || (/^\d{4}$/.test(String(x.year || '').trim()) ? String(x.year).trim() : '');
+  if (own) return { d: own };
+  if (hasSea(x)) for (const k of kidsOf(x)) { const q = tlInfo(k); if (q.d) return q; } /* シーズンは最初のシーズンの日 */
+  return { d: '' };
 }
-/* 見出し：2026年12月（年だけわかるものは「2026年」） */
-const tlHead = (d) => { if (!d) return '日付なし'; const [y, m] = d.split('-'); return m ? `${+y}年${+m}月` : `${+y}年`; };
-/* 表紙に出す日：12/8（月まで → 12月） */
-const tlDay = (o) => { if (!o.d) return ''; const [, m, dd] = o.d.split('-'); return m ? (dd ? `${+m}/${+dd}` : `${+m}月`) + (o.s === 'doing' ? '〜' : '') : ''; };
+/* 見出しは年ごと。表紙には月日（7/19・7月） */
+const tlHead = (d) => (d ? `${+d.slice(0, 4)}年` : '日付なし');
+const tlDay = (o) => { if (!o.d) return ''; const [, m, dd] = o.d.split('-'); return m ? (dd ? `${+m}/${+dd}` : `${+m}月`) : ''; };
 function whenT(d) { return !d ? 0 : new Date(d.length === 4 ? d + '-01-01T12:00' : d.length === 7 ? d + '-01T12:00' : d + 'T12:00').getTime(); }
 /* 範囲の文字（1-5, 7）⇔ 番号の集まり */
 function parseRanges(s, max) {
@@ -749,7 +765,7 @@ function render(anim = false) {
     for (const old of $$('span', g)) { if (old.classList.contains('out')) { old.remove(); continue; } old.classList.add('out'); setTimeout(() => old.remove(), 450); }
     const sp = document.createElement('span'); sp.textContent = C.name; g.append(sp); g.style.setProperty('--gl', [...C.name].length);
     $('#roomName').innerHTML = `<span>${C.name}</span>`; $('#roomName').classList.toggle('long', [...C.name].length > 4);
-    ui.sorts = [['new', '追加順'], ['upd', '更新順'], ['time', '時系列順'], ['rate', '評価順'], ['title', 'タイトル順'], ['creator', `${C.creator.split('・')[0]}順`]];
+    ui.sorts = [['new', '追加順'], ['upd', '更新順'], ['time', `${rdWord(S.cat)}順`], ['rate', '評価順'], ['title', 'タイトル順'], ['creator', `${C.creator.split('・')[0]}順`]];
   }
   $('#dock').style.gridTemplateColumns = `repeat(${vis.length},1fr)`; $('#dock .ind').style.width = `calc((100% - 12px) / ${vis.length})`;
   { const D = $('#dock'), ro = roomOrder(); if ($$('#dock .dk').map((q) => q.dataset.cat).join() !== ro.join()) for (const k of ro) { const q = D.querySelector(`.dk[data-cat="${k}"]`); if (q) D.appendChild(q); } } /* 部屋の並び（設定で変えたとき） */
@@ -1429,7 +1445,7 @@ function drawSeasons(x) {
 /* ===== 作品（親）と最初のシーズンは同じにしておく =====
    片方が空のところだけ、もう片方から入れる（表紙・スタッフ・年・ジャンル・タグ・観た形・配信）。
    一度入れたところは覚えておいて、あとで自分で消しても入れ直さない */
-const FS_KEYS = ['creator', 'year', 'genre', 'media', 'app'];
+const FS_KEYS = ['creator', 'year', 'rd', 'genre', 'media', 'app'];
 async function syncFirst(p) {
   const k = kidsOf(p)[0]; if (!k) return false;
   p.fs = p.fs || {}; let ch = false;
@@ -1447,7 +1463,7 @@ async function syncFirsts() { let ch = false; for (const [pid] of kidMap()) { co
 /* 親が自分で話数を記録してたら、それを「1期」にする */
 async function parentToFirst(x) {
   if (kidsOf(x).length || !(x.vols > 0 || x.cur > 0 || x.rating || (x.status !== 'none' && !x.want))) return null;
-  const c = fix({ id: uid(), cat: x.cat, par: x.id, sord: 1, title: `${x.title} 1期`, yomi: '', creator: x.creator || '', year: x.year || '', genre: x.genre || '', media: x.media || '', app: x.app || '', kind: x.kind || '', season: x.season || '', status: x.status, rating: x.rating || 0, rateFix: x.rateFix, series: !!x.series, vols: x.vols || 0, cur: x.cur || 0, done: !!x.done, unit: '', v: JSON.parse(JSON.stringify(x.v || {})), date: x.date || '', tags: [], links: [], fmt: [], media: x.media || '', app: x.app || '', created: x.created + 1, img: false, log: [{ t: Date.now(), k: 'add' }], rounds: [], round: 1, sh: [] });
+  const c = fix({ id: uid(), cat: x.cat, par: x.id, sord: 1, title: `${x.title} 1期`, yomi: '', creator: x.creator || '', year: x.year || '', rd: x.rd || '', genre: x.genre || '', media: x.media || '', app: x.app || '', kind: x.kind || '', season: x.season || '', status: x.status, rating: x.rating || 0, rateFix: x.rateFix, series: !!x.series, vols: x.vols || 0, cur: x.cur || 0, done: !!x.done, unit: '', v: JSON.parse(JSON.stringify(x.v || {})), date: x.date || '', tags: [], links: [], fmt: [], media: x.media || '', app: x.app || '', created: x.created + 1, img: false, log: [{ t: Date.now(), k: 'add' }], rounds: [], round: 1, sh: [] });
   for (const [k, d] of Object.entries(x.v || {})) if (d && d.img) { try { const b = await idb.get(`${x.id}~${k}`); if (b) await idb.set(`${c.id}~${k}`, b); } catch (e) {} }
   S.items.push(c);
   x.series = false; x.vols = 0; x.cur = 0; x.done = false; x.v = {}; x.coverVol = 0; x.rateFix = false; _kids = null;
@@ -1894,7 +1910,7 @@ function openEdit(id) {
   draft.newImg = null; draft.rmImg = false;
   const f = $('#fEdit');
   $('#editT').textContent = x ? '編集' : `${C.name}を追加`; $('#bulkLink').hidden = !!x;
-  f.title.value = draft.title; f.yomi.value = draft.yomi || ''; f.creator.value = draft.creator || ''; f.year.value = draft.year || ''; f.season.value = draft.season || '';
+  f.title.value = draft.title; f.yomi.value = draft.yomi || ''; f.creator.value = draft.creator || ''; { const [, m, d] = (draft.rd || '').split('-'); f.year.value = draft.year || ''; f.ym.value = m ? +m : ''; f.yd.value = d ? +d : ''; } $('#yearL').textContent = `${rdWord(draft.cat)}日（月・日はわかれば）`; f.season.value = draft.season || '';
   f.place.value = draft.place || ''; f.until.value = draft.until || '';
   const dl = (draft.date || '').length;
   draft.wm = dl === 10 ? 'day' : dl === 7 ? 'month' : dl === 4 ? 'year' : x && x.status === 'done' ? 'none' : 'today';
@@ -2152,7 +2168,7 @@ $('#fEdit').addEventListener('submit', async (e) => {
   if (!title) { e.preventDefault(); return toast('タイトルを入れてね'); }
   const isM = draft.cat === 'music', mk = isM ? kindOf(draft) : '', lines = isM && mk !== 'song' ? f.tracks.value.split('\n').map((q) => q.trim()).filter(Boolean).slice(0, 300) : [];
   const ser = isM ? mk !== 'song' : draft.series && !!C.ser && !(isAni(draft.cat) && !int(f.vols.value) && !int(f.cur.value) && !(draft.parts && draft.parts.length)), vols = isM ? lines.length : ser ? int(f.vols.value) : 0, m = C.media && mk !== 'live' ? draft.media || '' : '';
-  const both = ser && (draft.cat === 'manga' || draft.cat === 'book') && !isTate(draft), x0 = draft.id ? findItem(draft.id) : null, was = x0 ? { creator: x0.creator, year: x0.year, genre: x0.genre, media: x0.media, app: x0.app, tags: (x0.tags || []).length, img: !!x0.img } : null;
+  const both = ser && (draft.cat === 'manga' || draft.cat === 'book') && !isTate(draft), x0 = draft.id ? findItem(draft.id) : null, was = x0 ? { creator: x0.creator, year: x0.year, rd: x0.rd, genre: x0.genre, media: x0.media, app: x0.app, tags: (x0.tags || []).length, img: !!x0.img } : null;
   const eN = both ? int(f.eps.value) : 0, cE = both ? int(f.cure.value) : 0, vB = both ? int(f.vols.value) : 0, cB = both ? int(f.cur.value) : 0;
   /* 話を入れたら「話＋巻（単行本）」で持つ。話を消しても、話ごとの記録があればそのまま */
   const ep = both ? eN > 0 || cE > 0 || (!!x0 && x0.unit === 'ep' && hasEpData(x0)) : ser && draft.unit === 'ep' && (draft.cat === 'manga' || draft.cat === 'book');
@@ -2165,7 +2181,7 @@ $('#fEdit').addEventListener('submit', async (e) => {
   const isNew = !x;
   const price = S.set.money ? int(draft.cat === 'art' ? f.priceArt.value : f.price.value) : (x && x.price) || 0;
   const v = {
-    title, yomi: f.yomi.value.trim(), creator: f.creator.value.trim(), year: f.year.value.trim(), season: isAni(draft.cat) ? f.season.value.trim() : '',
+    title, yomi: f.yomi.value.trim(), creator: f.creator.value.trim(), ...readRD(f), season: isAni(draft.cat) ? f.season.value.trim() : '',
     place: draft.cat === 'art' ? f.place.value.trim() : '', until: draft.cat === 'art' ? f.until.value : '',
     date: mk === 'live' ? (draft.tst === 'went' ? f.ldate.value : '') : draft.status === 'done' ? readWhen($('#whenUI'), draft) : (draft.date || ''),
     vols: both && ep ? (eN ? Math.max(eN, cE) : 0) : vols, /* 話数がわからなければ0（＝まだ続いてる） */ cur: both && ep ? cE : ser && !isM ? (vols ? Math.min(int(f.cur.value), vols) : int(f.cur.value)) : 0, unit: ep ? 'ep' : '',
@@ -2641,7 +2657,7 @@ function secKey(x) {
     case 'creator': return x.creator ? kanaRow(x.creator) : '—';
     case 'rate': { const r = rt(x); return r ? `★${Math.floor(r)}` : '—'; }
     case 'upd': return String(new Date(x.updated).getFullYear()).slice(2) + '年';
-    case 'time': { const d = tlInfo(x).d; if (!d) return '—'; const [y, m] = d.split('-'); return m ? `${y.slice(2)}/${+m}` : `${y.slice(2)}年`; }
+    case 'time': { const d = tlInfo(x).d; return d ? `${d.slice(2, 4)}年` : '—'; }
     default: return String(new Date(x.created).getFullYear()).slice(2) + '年';
   }
 }
@@ -3435,7 +3451,7 @@ $('#dEdit').addEventListener('cancel', (e) => { if (!canClose($('#dEdit'))) e.pr
 })();
 $('#q').addEventListener('input', (e) => { ui.q = e.target.value.trim(); drawList(); });
 /* 並べ替え：同じのをもう一度押すと上下が逆になる */
-const SORT_HINT = { new: ['新しい順', '古い順'], upd: ['最近さわった順', '前にさわった順'], time: ['観た・読んだ日が新しい順', '古い順'], rate: ['高い順', '低い順'], title: ['あ→ん', 'ん→あ'], creator: ['あ→ん', 'ん→あ'] };
+const SORT_HINT = { new: ['新しい順', '古い順'], upd: ['最近さわった順', '前にさわった順'], time: ['新しい順', '古い順'], rate: ['高い順', '低い順'], title: ['あ→ん', 'ん→あ'], creator: ['あ→ん', 'ん→あ'] };
 function drawSortB() { const L = ui.sorts || [], cur = L.find((q) => q[0] === S.sort) || L[0]; if (!cur) return; $('#sortB').innerHTML = `${esc(cur[1])}<i>${S.sortRev ? '↑' : '↓'}</i>`; $('#sortM').innerHTML = L.map(([k, l]) => `<button type="button" data-sk="${k}" class="${k === S.sort ? 'on' : ''}"><span>${esc(l)}</span><small>${k === S.sort ? `${S.sortRev ? '↑' : '↓'} ${SORT_HINT[k][S.sortRev ? 1 : 0]}・もう一度押すと逆に` : SORT_HINT[k][0]}</small></button>`).join(''); }
 $('#sortB').addEventListener('click', (e) => { e.stopPropagation(); const m = $('#sortM'); m.hidden = !m.hidden; });
 $('#sortM').addEventListener('click', (e) => { const b = e.target.closest('[data-sk]'); if (!b) return; e.stopPropagation(); const k = b.dataset.sk; if (k === S.sort) S.sortRev = !S.sortRev; else { S.sort = k; S.sortRev = false; } save(); drawSortB(); drawList(); if (k !== S.sort || true) $('#sortM').hidden = true; });
