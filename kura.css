@@ -1249,3 +1249,8 @@ label.f .ymd input{width:0;min-width:0;text-align:center;padding:10px 6px}
 .stars{align-items:center}
 .stars .spl{display:inline-block;position:static;width:auto;height:auto;margin:0 0 0 1px;padding:0;font:900 .9em/1 var(--gothic);font-style:normal;color:var(--acc);background:none}
 .tk .r .spl{color:#a3283f}.fr .pl .spl{color:#2541d6}
+
+/* 画像の貼り付けの箱（iPhone は長押し →「ペースト」） */
+.pbox{margin-top:7px;min-height:54px;border:1.5px dashed var(--acc);border-radius:12px;display:grid;place-items:center;padding:8px;font-size:13px;color:var(--sub);text-align:center;outline:none;overflow:hidden;-webkit-user-select:text;user-select:text;caret-color:transparent}
+.pbox:empty::before{content:attr(data-ph)}
+.pbox img{max-height:44px;max-width:100%}

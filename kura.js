@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const KEY = 'kura.v1';
-const VER = 'v55';
+const VER = 'v56';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -371,19 +371,46 @@ for (const id of ['photoIn', 'volIn', 'ptIn']) $('#' + id).addEventListener('cha
 /* いま開いてる画面で、貼り付けた画像を入れる先 */
 const pasteTarget = () => ($('#dCrop').open ? null : $('#dPart').open ? 'ptIn' : $('#dVol').open && !$('#volPh').hidden ? 'volIn' : $('#dEdit').open ? 'photoIn' : null);
 const imgFile = (b, t) => new File([b], `paste.${(t.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: t });
+/* iPhone・iPad は、ボタンから画像を読めない（文字だけ読める）ので、長押し →「ペースト」の箱を出す */
+const IOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function pasteBox(id) {
+  $$('.pbox').forEach((q) => q.remove());
+  const btn = $(`[data-act=paste][data-in="${id}"]`); if (!btn) return;
+  const bx = document.createElement('div'); bx.className = 'pbox'; bx.contentEditable = 'true'; bx.dataset.in = id; bx.setAttribute('inputmode', 'none'); bx.setAttribute('aria-label', '画像の貼り付け');
+  bx.dataset.ph = IOS ? 'ここを長押し →「ペースト」' : 'ここをクリックして Ctrl+V（⌘V）';
+  btn.closest('.pk2').after(bx); bx.focus();
+}
+const pboxDone = () => $$('.pbox').forEach((q) => q.remove());
 async function pasteBtn(id) {
-  if (!navigator.clipboard || !navigator.clipboard.read) { toast('このブラウザはボタンで貼り付けできない。タイトル欄を長押し →「ペースト」でも入る'); return; }
+  if (IOS || !navigator.clipboard || !navigator.clipboard.read) { pasteBox(id); return; }
   try {
     for (const it of await navigator.clipboard.read()) { const t = it.types.find((q) => q.startsWith('image/')); if (t) { PIMG[id](imgFile(await it.getType(t), t)); return; } }
-    toast('コピーしたものに画像がない。画像を長押し →「コピー」してからもう一度');
-  } catch (e) { toast(e && e.name === 'NotAllowedError' ? '貼り付けが許可されなかった。もう一度押して「ペースト」を選んでね' : '貼り付けできなかった'); }
+    toast('コピーしたものに画像がない。画像をコピーしてからもう一度');
+  } catch (e) { pasteBox(id); }
 }
-/* Ctrl+V や、入力欄に画像をペーストしたとき */
-document.addEventListener('paste', (e) => {
-  const id = pasteTarget(); if (!id || !e.clipboardData) return;
-  const f = [...(e.clipboardData.files || [])].find((q) => q.type.startsWith('image/')) || [...(e.clipboardData.items || [])].map((q) => (q.kind === 'file' && q.type.startsWith('image/') ? q.getAsFile() : null)).find(Boolean);
-  if (!f) return; e.preventDefault(); PIMG[id](f);
+/* 貼った中身から画像を取り出す（ファイル → 無理なら <img> の中身） */
+const clipFile = (cd) => [...(cd.files || [])].find((q) => q.type.startsWith('image/')) || [...(cd.items || [])].map((q) => (q.kind === 'file' && q.type.startsWith('image/') ? q.getAsFile() : null)).find(Boolean);
+async function imgFromSrc(src) {
+  if (!src || !/^(data:image\/|blob:)/.test(src)) return null;
+  try { const b = await (await fetch(src)).blob(); return b.type.startsWith('image/') ? imgFile(b, b.type) : null; } catch (e) { return null; }
+}
+/* Ctrl+V や、入力欄・貼り付けの箱に画像をペーストしたとき */
+document.addEventListener('paste', async (e) => {
+  const bx = e.target.closest && e.target.closest('.pbox'), id = bx ? bx.dataset.in : pasteTarget(); if (!id || !e.clipboardData) return;
+  const f = clipFile(e.clipboardData);
+  if (f) { e.preventDefault(); pboxDone(); PIMG[id](f); return; }
+  if (!bx) return;
+  /* ファイルで来なかったら、HTMLの <img>（data: の画像）か、箱に入った <img> から拾う */
+  const h = e.clipboardData.getData('text/html'), m = h && h.match(/<img[^>]+src="([^"]+)"/i);
+  if (m) { const g = await imgFromSrc(m[1].replace(/&amp;/g, '&')); if (g) { e.preventDefault(); pboxDone(); PIMG[id](g); return; } }
+  setTimeout(async () => {
+    const im = bx.querySelector('img'), g = im && (await imgFromSrc(im.src));
+    if (g) { pboxDone(); PIMG[id](g); } else { bx.textContent = ''; toast('画像が見つからなかった。写真を長押し →「コピー」してからもう一度'); }
+  }, 80);
 });
+for (const d of ['#dEdit', '#dVol', '#dPart']) $(d).addEventListener('close', pboxDone);
+/* 箱には文字を打てないように */
+document.addEventListener('beforeinput', (e) => { if (e.target.closest && e.target.closest('.pbox') && e.inputType !== 'insertFromPaste') e.preventDefault(); });
 /* 辺を、近くのはっきりした境目に吸いつける */
 function snapEdge(c, horiz, pos, a, b) {
   const f = c.k / c.fs, p = Math.round(pos * f), span = Math.max(1, b - a); let bi = -1, bs = 0;
